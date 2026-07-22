@@ -1388,6 +1388,9 @@
           "showPeopleDesc": {
             "type": "boolean"
           },
+          "showPeopleAge": {
+            "type": "boolean"
+          },
           "showTagsDesc": {
             "type": "boolean"
           },
@@ -1643,6 +1646,9 @@
             "type": "boolean"
           },
           "showPeopleDesc": {
+            "type": "boolean"
+          },
+          "showPeopleAge": {
             "type": "boolean"
           },
           "showTagsDesc": {
