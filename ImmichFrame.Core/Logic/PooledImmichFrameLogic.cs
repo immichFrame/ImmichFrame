@@ -58,7 +58,15 @@ public class PooledImmichFrameLogic : IAccountImmichFrameLogic, IDisposable
             pools.Add(new MemoryAssetsPool(_immichApi, accountSettings));
         }
 
-        return pools.Count == 1 ? pools[0] : new MultiAssetPool(pools);
+        var result = pools.Count == 1 ? pools[0] : new MultiAssetPool(pools);
+        return WrapForShuffleMode(result, accountSettings);
+    }
+
+    private IAssetPool WrapForShuffleMode(IAssetPool pool, IAccountSettings accountSettings)
+    {
+        return accountSettings.ShuffleMode == ShuffleMode.Exhaustive
+            ? new ShuffleDeckPool(pool)
+            : pool;
     }
 
     public async Task<AssetResponseDto?> GetNextAsset()
