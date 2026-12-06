@@ -185,6 +185,8 @@ Accounts:
     # UUID of album(s) - e.g. ['00000000-0000-0000-0000-000000000001']
     Albums: # string[]
       - UUID
+    # If this is set, assets from every shared album this account can access are shown automatically, without having to list each album UUID. 
+    ShowSharedAlbums: false # boolean
     # UUID of excluded album(s)
     ExcludedAlbums: # string[]
       - UUID
