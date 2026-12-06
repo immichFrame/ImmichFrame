@@ -43,9 +43,10 @@ public static class SearchFilters
         settings.ShowFavorites
         || settings.Albums is { Count: > 0 }
         || settings.People is { Count: > 0 }
-        || settings.Tags is { Count: > 0 };
+        || settings.Tags is { Count: > 0 }
+        || settings.ShowSharedAlbums;
 
-    public static SearchFilter ForAccount(IAccountSettings settings, IReadOnlyCollection<Guid> tagIds)
+    public static SearchFilter ForAccount(IAccountSettings settings, IReadOnlyCollection<Guid> tagIds, IReadOnlyCollection<Guid> sharedAlbumIds)
     {
         var filter = new SearchFilter
         {
@@ -57,7 +58,7 @@ public static class SearchFilters
             Rating = Rating(settings)
         };
 
-        var branches = Branches(settings, tagIds);
+        var branches = Branches(settings, tagIds, sharedAlbumIds);
         if (branches.Count > 0)
         {
             filter.Or = branches;
@@ -66,10 +67,10 @@ public static class SearchFilters
         return filter;
     }
 
-    public static bool HasMatchingBranch(IAccountSettings settings, IReadOnlyCollection<Guid> tagIds) =>
-        Branches(settings, tagIds).Count > 0;
+    public static bool HasMatchingBranch(IAccountSettings settings, IReadOnlyCollection<Guid> tagIds, IReadOnlyCollection<Guid> sharedAlbumIds) =>
+        Branches(settings, tagIds, sharedAlbumIds).Count > 0;
 
-    private static List<SearchFilterBranch> Branches(IAccountSettings settings, IReadOnlyCollection<Guid> tagIds)
+    private static List<SearchFilterBranch> Branches(IAccountSettings settings, IReadOnlyCollection<Guid> tagIds, IReadOnlyCollection<Guid> sharedAlbumIds)
     {
         var branches = new List<SearchFilterBranch>();
         if (settings.ShowFavorites)
@@ -77,9 +78,22 @@ public static class SearchFilters
             branches.Add(new SearchFilterBranch { IsFavorite = new BoolFilter { Eq = true } });
         }
 
+        // Configured albums and auto-discovered shared albums are the same kind of source, so they
+        // share a single branch. One IN query means an asset in both is still returned once.
+        var albumIds = new List<Guid>();
         if (settings.Albums is { Count: > 0 } albums)
         {
-            branches.Add(new SearchFilterBranch { AlbumIds = new IdsFilter { Any = albums } });
+            albumIds.AddRange(albums);
+        }
+
+        if (sharedAlbumIds.Count > 0)
+        {
+            albumIds.AddRange(sharedAlbumIds);
+        }
+
+        if (albumIds.Count > 0)
+        {
+            branches.Add(new SearchFilterBranch { AlbumIds = new IdsFilter { Any = albumIds.Distinct().ToList() } });
         }
 
         if (settings.People is { Count: > 0 } people)

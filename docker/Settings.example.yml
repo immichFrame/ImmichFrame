@@ -52,6 +52,7 @@ Accounts:
     Rating: null
     Albums:
       - UUID
+    ShowSharedAlbums: false
     ExcludedAlbums:
       - UUID
     People:
