@@ -96,6 +96,8 @@ const MODE_KEY = '/__offline/mode';
 const store = () => caches.open(CACHE_NAME);
 const keyOf = (url) => url.origin + url.pathname;
 const idOf = (pathname) => pathname.split('/')[3];
+// Background work started while answering a fetch; keep(promise) extends the event's lifetime.
+const ignore = (p) => p.catch(() => {});
 const jsonResponse = (body, extra = {}) => new Response(body,
     { status: 200, headers: { 'Content-Type': 'application/json', ...extra } });
 
@@ -105,15 +107,17 @@ let offlineMode = null;
 async function isOfflineMode() {
     if (offlineMode === null) {
         const r = await caches.match(self.location.origin + MODE_KEY);
-        offlineMode = !!r && (await r.text()) === 'on';
+        const stored = !!r && (await r.text()) === 'on';
+        if (offlineMode === null) offlineMode = stored;      // a newer value may have arrived meanwhile
     }
     return offlineMode;
 }
-async function setOfflineMode(on) {
+async function setOfflineMode(on, keep = ignore) {
     if (on === await isOfflineMode()) return;
     offlineMode = on;
     if (on) {
         await (await store()).put(self.location.origin + MODE_KEY, new Response('on'));
+        if (keep) keep(warmShell());                         // just enabled: save the app shell now
     } else {
         await caches.delete(CACHE_NAME);                     // switched off: remove everything stored
     }
@@ -121,7 +125,11 @@ async function setOfflineMode(on) {
 async function learnOfflineMode() {
     try {
         const r = await authFetch(new Request(self.location.origin + '/api/Config'));
-        if (r.ok) await setOfflineMode(!!(await r.json()).offlineMode);
+        if (r.ok) {
+            const on = !!(await r.clone().json()).offlineMode;
+            await setOfflineMode(on, null);                  // activate warms the shell itself
+            if (on) await putCopy(self.location.origin + '/api/Config', r);   // same key as configAnswer
+        }
     } catch (e) { /* offline: keep the remembered value */ }
     return isOfflineMode();
 }
@@ -142,8 +150,12 @@ async function prunePhotos() {
     if (extra <= 0) return;
     const cache = await store();
     for (const req of keys.slice(0, extra)) {
+        const id = idOf(new URL(req.url).pathname);
         await cache.delete(req);
-        await cache.delete(self.location.origin + META_PREFIX + idOf(new URL(req.url).pathname));
+        await cache.delete(self.location.origin + META_PREFIX + id);
+        for (const kind of ['AssetInfo', 'AlbumInfo', 'AssetFaces']) {
+            await cache.delete(self.location.origin + '/api/Asset/' + id + '/' + kind);
+        }
     }
 }
 async function anyCachedPhoto() {
@@ -204,7 +216,7 @@ async function warmShell() {
 
 // Network first; on success keep a copy; offline (error or 5xx) answer from the copy.
 // Returns null when offline with nothing to answer (and no 5xx response to pass on).
-async function networkFirst(request, { photo = false, fetcher = fetch } = {}) {
+async function networkFirst(request, { photo = false, fetcher = fetch, keep = ignore } = {}) {
     const url = new URL(request.url);
     const key = keyOf(url);
     let response = null;
@@ -212,7 +224,7 @@ async function networkFirst(request, { photo = false, fetcher = fetch } = {}) {
         response = await fetcher(request);
         if (response.ok && response.status !== 206) {
             await putCopy(key, response.clone());
-            if (photo) ensureMeta(idOf(url.pathname), url.search).then(prunePhotos);
+            if (photo) keep(ensureMeta(idOf(url.pathname), url.search).then(prunePhotos));
             return response;
         }
         if (response.status < 500) return response;
@@ -232,19 +244,19 @@ async function assetInfo(request, path) {
     return (await fromCache(self.location.origin + META_PREFIX + idOf(path))) || jsonResponse('{}');
 }
 
-async function assetList(request) {
+async function assetList(request, keep = ignore) {
     try {
         const response = await fetch(request);
         if (response.status >= 500) return offlineBatch();
         if (response.ok) {
-            response.clone().json().then(async (list) => {
+            keep(response.clone().json().then(async (list) => {
                 if (!Array.isArray(list)) return;
                 for (const a of list) {
                     if (a && a.id) {
                         await putCopy(self.location.origin + META_PREFIX + a.id, jsonResponse(JSON.stringify(a)));
                     }
                 }
-            }).catch(() => {});
+            }));
         }
         return response;
     } catch (err) {
@@ -268,7 +280,7 @@ async function offlineBatch() {
 }
 
 // Requests answered with offline support; null = use the basic strategy below.
-function offlineAnswer(request) {
+function offlineAnswer(request, keep = ignore) {
     if (request.method !== 'GET') return null;
     const url = new URL(request.url);
     if (url.origin !== self.location.origin) return null;
@@ -276,9 +288,9 @@ function offlineAnswer(request) {
     if (path.startsWith('/api/Admin') || path.startsWith('/admin')) return null;
 
     // Photo / video file: existing auth logic (authFetch), plus offline copy
-    if (PHOTO_RE.test(path)) return orError(networkFirst(request, { photo: true, fetcher: authFetch }));
+    if (PHOTO_RE.test(path)) return orError(networkFirst(request, { photo: true, fetcher: authFetch, keep }));
     if (INFO_RE.test(path)) return assetInfo(request, path);
-    if (path === '/api/Asset') return assetList(request);
+    if (path === '/api/Asset') return assetList(request, keep);
     if (request.mode === 'navigate') {
         return networkFirst(request).then(async (r) =>
             (r && r.status < 500) ? r : ((await fromCache(self.location.origin + '/')) || r || Response.error()));
@@ -287,12 +299,12 @@ function offlineAnswer(request) {
 }
 
 // /api/Config: learn the OfflineMode setting from every answer; offline, the saved copy.
-async function configAnswer(request) {
+async function configAnswer(request, keep = ignore) {
     try {
         const response = await fetch(request);
         if (response.ok) {
             const on = !!(await response.clone().json()).offlineMode;
-            await setOfflineMode(on);
+            await setOfflineMode(on, keep);
             if (on) await putCopy(keyOf(new URL(request.url)), response.clone());
             return response;
         }
@@ -311,13 +323,14 @@ function originalAnswer(request) {
 
 self.addEventListener('fetch', (event) => {
     const request = event.request;
+    const keep = (p) => { event.waitUntil(ignore(p)); };
     const url = new URL(request.url);
     if (request.method === 'GET' && url.origin === self.location.origin && url.pathname === '/api/Config') {
-        event.respondWith(configAnswer(request));
+        event.respondWith(configAnswer(request, keep));
         return;
     }
     event.respondWith((async () => {
-        const answer = (await isOfflineMode()) ? offlineAnswer(request) : null;
+        const answer = (await isOfflineMode()) ? offlineAnswer(request, keep) : null;
         return answer || originalAnswer(request);
     })());
 });

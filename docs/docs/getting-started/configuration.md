@@ -89,6 +89,8 @@ General:
   RenewImagesDuration: 30 # int
   # Keep recently shown photos in the frame's browser (service worker cache, up to 500) so the
   # slideshow keeps running when the server can't be reached. Off: nothing is stored on the frame.
+  # Needs the frame to open ImmichFrame over HTTPS (or localhost): browsers only run service
+  # workers in a secure context, so this has no effect on a plain http://<lan-ip>:8080 URL.
   OfflineMode: false # boolean
   # A list of webcalendar URIs in the .ics format. Supports basic auth via standard URL format.
   # e.g. https://calendar.google.com/calendar/ical/XXXXXX/public/basic.ics
