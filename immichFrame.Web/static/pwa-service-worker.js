@@ -17,7 +17,8 @@
 //    (NET_TIMEOUT_MS; page, app files and the asset list FAST_TIMEOUT_MS). Past it the request
 //    counts as offline and the saved copy answers. Afterwards the worker stays offline and answers
 //    from the copies at once, while a small probe checks the server every PROBE_EVERY_MS; the
-//    first answer from the server ends it. A body that stops arriving for STALL_MS is failed.
+//    first non-5xx answer ends it (a 5xx from a proxy or tunnel means the backend is still down).
+//    A body that stops arriving for STALL_MS is failed (never closed as complete, so never cached).
 //    /api/Admin is never cached but gets the same deadline (the page awaits /api/Admin/Status
 //    before it shows anything, so a hanging request would leave it blank).
 //  - The page gets each response as soon as it arrives; copies are saved in the background.
@@ -158,7 +159,7 @@ function probe() {
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), FAST_TIMEOUT_MS);
     fetch(self.location.origin + '/', { cache: 'no-store', signal: ctl.signal })
-        .then((r) => { if (r.status < 500) linkDown = false; })
+        .then((r) => { if (r.status < 500) linkDown = false; })   // 5xx = proxy/tunnel without backend
         .catch(() => {})
         .finally(() => clearTimeout(timer));
 }
@@ -171,12 +172,17 @@ function guardBody(r) {
     const stream = new ReadableStream({
         pull(ctrl) {
             return new Promise((resolve, reject) => {
+                // On a stall, cancel() resolves the pending read with done=true: ignore it, so the
+                // truncated body errors instead of closing as complete (and is never cached).
+                let stalled = false;
                 const timer = setTimeout(() => {
+                    stalled = true;
                     markDown();
                     reader.cancel().catch(() => {});
                     reject(new Error('download stalled'));
                 }, STALL_MS);
                 reader.read().then(({ done, value }) => {
+                    if (stalled) return;
                     clearTimeout(timer);
                     if (done) ctrl.close(); else ctrl.enqueue(value);
                     resolve();
@@ -394,6 +400,7 @@ function offlineAnswer(request, keep = ignore) {
 async function configAnswer(request, keep = ignore) {
     try {
         const response = await ((await isOfflineMode()) ? fastFetch : fetch)(request);
+        if (response.status < 500) linkDown = false;         // the server answered
         if (response.ok) {
             const on = !!(await response.clone().json()).offlineMode;
             await setOfflineMode(on, keep);
