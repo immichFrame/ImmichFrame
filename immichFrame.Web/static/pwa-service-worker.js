@@ -12,6 +12,15 @@
 //  - AssetFaces / AlbumInfo / AssetInfo: kept; offline with no copy, [] (faces/album) or the
 //    cached asset JSON (info), so the slideshow keeps advancing.
 //  - App shell: saved on activate (index + every app file it references) and on use.
+//    /_app/immutable/* (content-hashed names) is answered from the saved copy first.
+//  - Slow or dead links: every request has a deadline for its response headers
+//    (NET_TIMEOUT_MS; page, app files and the asset list FAST_TIMEOUT_MS). Past it the request
+//    counts as offline and the saved copy answers. Afterwards the worker stays offline and answers
+//    from the copies at once, while a small probe checks the server every PROBE_EVERY_MS; the
+//    first answer from the server ends it. A body that stops arriving for STALL_MS is failed.
+//    /api/Admin is never cached but gets the same deadline (the page awaits /api/Admin/Status
+//    before it shows anything, so a hanging request would leave it blank).
+//  - The page gets each response as soon as it arrives; copies are saved in the background.
 // With OfflineMode off this worker behaves as before and nothing is stored; switching it off
 // deletes what was stored.
 const CACHE_NAME = 'immichframe-v1';
@@ -92,6 +101,11 @@ const PHOTO_RE = /^\/api\/Asset\/[^/]+\/Asset$/;
 const INFO_RE = /^\/api\/Asset\/[^/]+\/(AssetInfo|AlbumInfo|AssetFaces)$/;
 const ASSET_RE = /["'(`]((?:\.{1,2}\/|\/)[^"'()`\s?#]+\.(?:js|css|woff2?|ttf|svg|png|webp|ico|webmanifest))/g;
 
+const NET_TIMEOUT_MS = 25000;   // photo / info / other API: response headers within this, else offline
+const FAST_TIMEOUT_MS = 15000;  // page, app files, asset list, config, admin
+const PROBE_EVERY_MS = 20000;   // while offline: how often to check the server
+const STALL_MS = 20000;         // no body bytes for this long: the link died mid-download
+
 const MODE_KEY = '/__offline/mode';
 const store = () => caches.open(CACHE_NAME);
 const keyOf = (url) => url.origin + url.pathname;
@@ -124,7 +138,7 @@ async function setOfflineMode(on, keep = ignore) {
 }
 async function learnOfflineMode() {
     try {
-        const r = await authFetch(new Request(self.location.origin + '/api/Config'));
+        const r = await timed(authFetch, FAST_TIMEOUT_MS)(new Request(self.location.origin + '/api/Config'));
         if (r.ok) {
             const on = !!(await r.clone().json()).offlineMode;
             await setOfflineMode(on, null);                  // activate warms the shell itself
@@ -133,6 +147,73 @@ async function learnOfflineMode() {
     } catch (e) { /* offline: keep the remembered value */ }
     return isOfflineMode();
 }
+
+// Link state: set when a request fails or times out, cleared by any answer from the server.
+// While set, requests are answered from the saved copies without waiting for deadlines.
+let linkDown = false;
+let lastProbe = 0;
+function probe() {
+    if (Date.now() - lastProbe < PROBE_EVERY_MS) return;
+    lastProbe = Date.now();
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), FAST_TIMEOUT_MS);
+    fetch(self.location.origin + '/', { cache: 'no-store', signal: ctl.signal })
+        .then((r) => { if (r.status < 500) linkDown = false; })
+        .catch(() => {})
+        .finally(() => clearTimeout(timer));
+}
+function markDown() { linkDown = true; lastProbe = Date.now(); }
+
+// Pass the body through, but fail it if no bytes arrive for STALL_MS.
+function guardBody(r) {
+    if (!r.body || r.status === 204 || r.status === 304) return r;
+    const reader = r.body.getReader();
+    const stream = new ReadableStream({
+        pull(ctrl) {
+            return new Promise((resolve, reject) => {
+                const timer = setTimeout(() => {
+                    markDown();
+                    reader.cancel().catch(() => {});
+                    reject(new Error('download stalled'));
+                }, STALL_MS);
+                reader.read().then(({ done, value }) => {
+                    clearTimeout(timer);
+                    if (done) ctrl.close(); else ctrl.enqueue(value);
+                    resolve();
+                }, (err) => { clearTimeout(timer); reject(err); });
+            }).catch((err) => ctrl.error(err));
+        },
+        cancel() { return reader.cancel().catch(() => {}); }
+    });
+    return new Response(stream, { status: r.status, statusText: r.statusText, headers: r.headers });
+}
+
+// fetcher with a deadline for the response headers (the body may take longer, see guardBody).
+// Rejects at once while the link is down; the caller answers from the saved copies.
+function timed(fetcher, ms) {
+    return (request) => {
+        if (linkDown) { probe(); return Promise.reject(new Error('offline')); }
+        const ctl = new AbortController();
+        let timer;
+        const deadline = new Promise((_, reject) => {
+            timer = setTimeout(() => { ctl.abort(); reject(new Error('timeout')); }, ms);
+        });
+        let req;
+        try {
+            // A navigation request cannot be copied with a new signal: rebuild it.
+            req = request.mode === 'navigate'
+                ? new Request(request.url, { credentials: 'same-origin', signal: ctl.signal })
+                : new Request(request, { signal: ctl.signal });
+        } catch (e) { req = request; }   // no abort then, but the deadline still answers
+        return Promise.race([Promise.resolve(fetcher(req)), deadline]).then(
+            (r) => { if (r.status < 500) linkDown = false; return guardBody(r); },
+            (err) => { markDown(); throw err; })
+            .finally(() => clearTimeout(timer));
+    };
+}
+const netFetch = timed(fetch, NET_TIMEOUT_MS);
+const fastFetch = timed(fetch, FAST_TIMEOUT_MS);
+const netAuthFetch = timed((r) => authFetch(r), NET_TIMEOUT_MS);
 
 async function putCopy(key, response) {
     if (!offlineMode) return;                                 // never store anything when off
@@ -171,7 +252,7 @@ async function authFetch(request) {
     const headers = new Headers(request.headers);
     headers.set('Authorization', 'Bearer ' + secret);
     return fetch(new Request(request.url,
-        { method: request.method, headers, mode: 'cors', credentials: 'same-origin' }));
+        { method: request.method, headers, mode: 'cors', credentials: 'same-origin', signal: request.signal }));
 }
 
 // A cached photo is only usable offline together with its asset JSON.
@@ -179,7 +260,7 @@ async function ensureMeta(id, search = '') {
     const key = self.location.origin + META_PREFIX + id;
     if (await fromCache(key)) return;
     try {
-        const r = await authFetch(new Request(self.location.origin + '/api/Asset/' + id + '/AssetInfo' + search));
+        const r = await netAuthFetch(new Request(self.location.origin + '/api/Asset/' + id + '/AssetInfo' + search));
         if (r.ok) await putCopy(key, jsonResponse(await r.text()));
     } catch (e) { /* offline: try again later */ }
 }
@@ -199,7 +280,7 @@ async function warmShell() {
         if (seen.has(url)) continue;
         seen.add(url);
         let res;
-        try { res = await fetch(url, { cache: 'no-cache' }); } catch (e) { return; }   // offline
+        try { res = await fastFetch(new Request(url, { cache: 'no-cache' })); } catch (e) { return; }   // offline
         if (!res.ok) continue;
         await putCopy(url, res.clone());
         if (!/html|javascript|css/.test(res.headers.get('Content-Type') || '')) continue;
@@ -214,17 +295,20 @@ async function warmShell() {
     }
 }
 
-// Network first; on success keep a copy; offline (error or 5xx) answer from the copy.
+// Network first; on success keep a copy; offline (error, timeout or 5xx) answer from the copy.
 // Returns null when offline with nothing to answer (and no 5xx response to pass on).
-async function networkFirst(request, { photo = false, fetcher = fetch, keep = ignore } = {}) {
+// The page gets the response at once and the copy is saved in the background: on a frame with
+// slow storage, saving first delayed each photo by seconds.
+async function networkFirst(request, { photo = false, fetcher = netFetch, keep = ignore } = {}) {
     const url = new URL(request.url);
     const key = keyOf(url);
     let response = null;
     try {
         response = await fetcher(request);
         if (response.ok && response.status !== 206) {
-            await putCopy(key, response.clone());
-            if (photo) keep(ensureMeta(idOf(url.pathname), url.search).then(prunePhotos));
+            keep(putCopy(key, response.clone())
+                .then(() => photo && ensureMeta(idOf(url.pathname), url.search))
+                .then(() => photo && prunePhotos()));
             return response;
         }
         if (response.status < 500) return response;
@@ -236,8 +320,8 @@ async function networkFirst(request, { photo = false, fetcher = fetch, keep = ig
 }
 const orError = (p) => p.then((r) => r || Response.error());
 
-async function assetInfo(request, path) {
-    const r = await networkFirst(request);
+async function assetInfo(request, path, keep = ignore) {
+    const r = await networkFirst(request, { keep });
     if (r && r.status < 500) return r;
     const kind = path.split('/')[4];
     if (kind === 'AssetFaces' || kind === 'AlbumInfo') return jsonResponse('[]');
@@ -246,7 +330,7 @@ async function assetInfo(request, path) {
 
 async function assetList(request, keep = ignore) {
     try {
-        const response = await fetch(request);
+        const response = await fastFetch(request);
         if (response.status >= 500) return offlineBatch();
         if (response.ok) {
             keep(response.clone().json().then(async (list) => {
@@ -285,23 +369,31 @@ function offlineAnswer(request, keep = ignore) {
     const url = new URL(request.url);
     if (url.origin !== self.location.origin) return null;
     const path = url.pathname;
-    if (path.startsWith('/api/Admin') || path.startsWith('/admin')) return null;
+    if (path.startsWith('/api/Admin') || path.startsWith('/admin')) {
+        // Never cached, but with a deadline: the page awaits /api/Admin/Status before it shows
+        // anything (it handles a failure, but a request that hangs leaves the frame blank).
+        return fastFetch(request).catch(() => Response.error());
+    }
 
     // Photo / video file: existing auth logic (authFetch), plus offline copy
-    if (PHOTO_RE.test(path)) return orError(networkFirst(request, { photo: true, fetcher: authFetch, keep }));
-    if (INFO_RE.test(path)) return assetInfo(request, path);
+    if (PHOTO_RE.test(path)) return orError(networkFirst(request, { photo: true, fetcher: netAuthFetch, keep }));
+    if (INFO_RE.test(path)) return assetInfo(request, path, keep);
     if (path === '/api/Asset') return assetList(request, keep);
+    if (path.startsWith('/_app/immutable/')) {
+        // Content-hashed file names never change: the saved copy first, the network only if missing.
+        return fromCache(keyOf(url)).then((c) => c || orError(networkFirst(request, { fetcher: fastFetch, keep })));
+    }
     if (request.mode === 'navigate') {
-        return networkFirst(request).then(async (r) =>
+        return networkFirst(request, { fetcher: fastFetch, keep }).then(async (r) =>
             (r && r.status < 500) ? r : ((await fromCache(self.location.origin + '/')) || r || Response.error()));
     }
-    return orError(networkFirst(request));
+    return orError(networkFirst(request, { fetcher: path.startsWith('/api/') ? netFetch : fastFetch, keep }));
 }
 
 // /api/Config: learn the OfflineMode setting from every answer; offline, the saved copy.
 async function configAnswer(request, keep = ignore) {
     try {
-        const response = await fetch(request);
+        const response = await ((await isOfflineMode()) ? fastFetch : fetch)(request);
         if (response.ok) {
             const on = !!(await response.clone().json()).offlineMode;
             await setOfflineMode(on, keep);
