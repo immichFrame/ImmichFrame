@@ -8,6 +8,7 @@ public class ClientSettingsDto(IClientSettings settings) : IClientSettings
     public double TransitionDuration => settings.TransitionDuration;
     public bool DownloadImages => settings.DownloadImages;
     public int RenewImagesDuration => settings.RenewImagesDuration;
+    public bool OfflineMode => settings.OfflineMode;
     public bool ShowClock => settings.ShowClock;
     public string? ClockFormat => settings.ClockFormat;
     public string? ClockDateFormat => settings.ClockDateFormat;

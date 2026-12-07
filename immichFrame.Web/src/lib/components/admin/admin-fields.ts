@@ -127,6 +127,7 @@ export const generalSections: SectionDef[] = [
 		fields: [
 			{ key: 'downloadImages', label: 'Download images (cache on disk)', type: 'checkbox' },
 			{ key: 'renewImagesDuration', label: 'Renew cached images after (days)', type: 'number' },
+			{ key: 'offlineMode', label: 'Offline mode (keep recent photos on the frame)', type: 'checkbox' },
 			{
 				key: 'refreshAlbumPeopleInterval',
 				label: 'Refresh albums/people interval (hours)',
