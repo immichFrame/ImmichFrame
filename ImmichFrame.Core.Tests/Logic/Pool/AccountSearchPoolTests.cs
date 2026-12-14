@@ -21,6 +21,8 @@ public class AccountSearchPoolTests
         _cache = new Mock<IApiCache>();
         _cache.Setup(c => c.GetOrAddAsync(It.IsAny<string>(), It.IsAny<Func<Task<ICollection<TagResponseDto>>>>()))
             .Returns<string, Func<Task<ICollection<TagResponseDto>>>>((_, factory) => factory());
+        _cache.Setup(c => c.GetOrAddAsync(It.IsAny<string>(), It.IsAny<Func<Task<ICollection<AlbumResponseDto>>>>()))
+            .Returns<string, Func<Task<ICollection<AlbumResponseDto>>>>((_, factory) => factory());
         _cache.Setup(c => c.GetOrAddAsync(It.IsAny<string>(), It.IsAny<Func<Task<long>>>()))
             .Returns<string, Func<Task<long>>>((_, factory) => factory());
         _api = new Mock<ImmichApi>(null, null);
@@ -253,6 +255,54 @@ public class AccountSearchPoolTests
 
         _api.Verify(a => a.SearchAssetStatisticsAsync(It.IsAny<StatisticsSearchDto>(), It.IsAny<CancellationToken>()), Times.Once);
     }
+
+    [Test]
+    public async Task GetAssets_ShowSharedAlbums_AddsDiscoveredAlbumsToAlbumBranch()
+    {
+        var sharedId = Guid.NewGuid();
+        _settings.SetupGet(s => s.ShowSharedAlbums).Returns(true);
+        SetupSharedAlbums(sharedId);
+
+        await _pool.GetAssets(1);
+
+        VerifyRandom(dto =>
+            dto.Filter!.Or.Count == 1 &&
+            dto.Filter.Or.Single().AlbumIds!.Any.Contains(sharedId));
+        _api.Verify(a => a.GetAllAlbumsAsync(null, null, null, true, null, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Test]
+    public async Task GetAssets_ShowSharedAlbums_UnionsWithConfiguredAlbumsInOneBranch()
+    {
+        var configured = Guid.NewGuid();
+        var sharedId = Guid.NewGuid();
+        _settings.SetupGet(s => s.Albums).Returns(new List<Guid> { configured });
+        _settings.SetupGet(s => s.ShowSharedAlbums).Returns(true);
+        SetupSharedAlbums(sharedId);
+
+        await _pool.GetAssets(1);
+
+        VerifyRandom(dto =>
+            dto.Filter!.Or.Count == 1 &&
+            dto.Filter.Or.Single().AlbumIds!.Any.Contains(configured) &&
+            dto.Filter.Or.Single().AlbumIds.Any.Contains(sharedId));
+    }
+
+    [Test]
+    public async Task GetAssets_ShowSharedAlbumsButNoneDiscovered_DoesNotSearch()
+    {
+        _settings.SetupGet(s => s.ShowSharedAlbums).Returns(true);
+        SetupSharedAlbums();
+
+        var result = await _pool.GetAssets(5);
+
+        Assert.That(result, Is.Empty);
+        _api.Verify(a => a.SearchRandomAsync(It.IsAny<RandomSearchDto>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    private void SetupSharedAlbums(params Guid[] ids) =>
+        _api.Setup(a => a.GetAllAlbumsAsync(It.IsAny<Guid?>(), It.IsAny<Guid?>(), It.IsAny<bool?>(), It.IsAny<bool?>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(ids.Select(id => new AlbumResponseDto { Id = id }).ToList<AlbumResponseDto>());
 
     private void VerifyRandom(Func<RandomSearchDto, bool> match) =>
         _api.Verify(a => a.SearchRandomAsync(It.Is<RandomSearchDto>(dto => match(dto)), It.IsAny<CancellationToken>()), Times.Once);

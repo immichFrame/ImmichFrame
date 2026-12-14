@@ -39,7 +39,8 @@ public class PooledImmichFrameLogic : IAccountImmichFrameLogic, IDisposable
         var hasSource = accountSettings.ShowFavorites
             || (accountSettings.Albums?.Any() ?? false)
             || (accountSettings.People?.Any() ?? false)
-            || (accountSettings.Tags?.Any() ?? false);
+            || (accountSettings.Tags?.Any() ?? false)
+            || accountSettings.ShowSharedAlbums;
 
         // With every memory type switched off, treat memories as off rather than as an empty source.
         var showMemories = accountSettings.ShowMemories
@@ -47,7 +48,7 @@ public class PooledImmichFrameLogic : IAccountImmichFrameLogic, IDisposable
 
         var pools = new List<IAssetPool>();
 
-        // Memories-only skips the library search. Every other case needs it.
+        // Memories-only skips the library search. Every other case needs it. 
         if (!showMemories || hasSource)
         {
             pools.Add(new AccountSearchPool(_apiCache, _immichApi, accountSettings));

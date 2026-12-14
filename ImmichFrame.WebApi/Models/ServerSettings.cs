@@ -92,6 +92,7 @@ public class ServerAccountSettings : IAccountSettings
     public DateTime? ImagesFromDate { get; set; }
     public DateTime? ImagesUntilDate { get; set; }
     public List<Guid> Albums { get; set; } = new();
+    public bool ShowSharedAlbums { get; set; } = false;
     public List<Guid> ExcludedAlbums { get; set; } = new();
     public List<Guid> People { get; set; } = new();
     public List<string> Tags { get; set; } = new();
