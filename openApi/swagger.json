@@ -1357,6 +1357,9 @@
           "downloadImages": {
             "type": "boolean"
           },
+          "offlineMode": {
+            "type": "boolean"
+          },
           "renewImagesDuration": {
             "type": "integer",
             "format": "int32"
@@ -1600,6 +1603,9 @@
         "type": "object",
         "properties": {
           "downloadImages": {
+            "type": "boolean"
+          },
+          "offlineMode": {
             "type": "boolean"
           },
           "language": {

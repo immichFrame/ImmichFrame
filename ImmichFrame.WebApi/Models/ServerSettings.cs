@@ -64,6 +64,7 @@ public class GeneralSettings : IGeneralSettings
     public bool PlayAudio { get; set; } = false;
     public string Layout { get; set; } = "splitview";
     public int RenewImagesDuration { get; set; } = 30;
+    public bool OfflineMode { get; set; } = false;
     public List<string> Webcalendars { get; set; } = new();
     public int RefreshAlbumPeopleInterval { get; set; } = 12;
     public string? WeatherApiKey { get; set; } = string.Empty;
