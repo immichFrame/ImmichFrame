@@ -83,6 +83,7 @@ export type ServerAccountSettings = {
     albums?: string[] | null;
     excludedAlbums?: string[] | null;
     people?: string[] | null;
+    excludedPeople?: string[] | null;
     tags?: string[] | null;
     rating?: number | null;
 };

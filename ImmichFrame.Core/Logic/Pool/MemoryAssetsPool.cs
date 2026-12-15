@@ -29,6 +29,9 @@ public class MemoryAssetsPool(ImmichApi immichApi, IAccountSettings accountSetti
             }
         }
 
+        var excludedPeople = accountSettings.ExcludedPeople is { Count: > 0 } ep
+            ? ep.Select(id => id.ToString()).ToHashSet(StringComparer.OrdinalIgnoreCase)
+            : null;
         var memoryAssets = new List<AssetResponseDto>();
         foreach (var memory in memories)
         {
@@ -39,14 +42,24 @@ public class MemoryAssetsPool(ImmichApi immichApi, IAccountSettings accountSetti
                 assets = assets.Where(a => a.Type == AssetTypeEnum.IMAGE).ToList();
             }
 
+            var kept = new List<AssetResponseDto>();
+
             foreach (var asset in assets)
             {
-                if (asset.ExifInfo == null)
+                if (asset.ExifInfo == null || (excludedPeople != null && asset.People == null))
                 {
                     var assetInfo = await immichApi.GetAssetInfoAsync(asset.Id, null, null, ct);
-                    asset.ExifInfo = assetInfo.ExifInfo;
+                    asset.ExifInfo ??= assetInfo.ExifInfo;
                     asset.People = assetInfo.People;
                 }
+
+                // Memories come from their own endpoint, not the search filter, so excluded people are dropped here.
+                if (excludedPeople != null && asset.People?.Any(p => excludedPeople.Contains(p.Id.ToString())) == true)
+                {
+                    continue;
+                }
+
+                kept.Add(asset);
 
                 // A birthday memory's Data.Year is the person's birth year, not the year of the photo.
                 var photoYear = memory.Type == MemoryType.Birthday ? asset.LocalDateTime.Year : memory.Data.Year;
@@ -54,7 +67,7 @@ public class MemoryAssetsPool(ImmichApi immichApi, IAccountSettings accountSetti
                 asset.ExifInfo.Description = $"{yearsAgo} {(yearsAgo == 1 ? "year" : "years")} ago";
             }
 
-            memoryAssets.AddRange(assets);
+            memoryAssets.AddRange(kept);
         }
 
         return memoryAssets;
