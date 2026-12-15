@@ -154,6 +154,42 @@ public class AccountSearchPoolTests
     }
 
     [Test]
+    public async Task GetAssets_ExcludedPeople_SentAsNone()
+    {
+        var excludedPersonId = Guid.NewGuid();
+        _settings.SetupGet(s => s.ExcludedPeople).Returns(new List<Guid> { excludedPersonId });
+
+        await _pool.GetAssets(1);
+
+        VerifyRandom(dto => dto.Filter!.PersonIds!.None.Contains(excludedPersonId));
+    }
+
+    [Test]
+    public async Task GetAssets_EmptyExcludedPeople_OmitsPersonFilter()
+    {
+        _settings.SetupGet(s => s.ExcludedPeople).Returns(new List<Guid>());
+
+        await _pool.GetAssets(1);
+
+        VerifyRandom(dto => dto.Filter!.PersonIds == null);
+    }
+
+    [Test]
+    public async Task GetAssets_PeopleAndExcludedPeople_IncludeBranchAndExcludeTopLevel()
+    {
+        var personId = Guid.NewGuid();
+        var excludedPersonId = Guid.NewGuid();
+        _settings.SetupGet(s => s.People).Returns(new List<Guid> { personId });
+        _settings.SetupGet(s => s.ExcludedPeople).Returns(new List<Guid> { excludedPersonId });
+
+        await _pool.GetAssets(1);
+
+        VerifyRandom(dto =>
+            dto.Filter!.PersonIds!.None.Contains(excludedPersonId) &&
+            dto.Filter.Or.Any(branch => branch.PersonIds != null && branch.PersonIds.Any.Contains(personId)));
+    }
+
+    [Test]
     public async Task GetAssets_WithSources_OrsOnlyConfiguredBranches()
     {
         var albumId = Guid.NewGuid();

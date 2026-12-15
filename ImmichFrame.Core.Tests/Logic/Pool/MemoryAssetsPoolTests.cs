@@ -117,6 +117,25 @@ public class MemoryAssetsPoolTests
     }
 
     [Test]
+    public async Task LoadAssets_DropsAssetsWithExcludedPerson()
+    {
+        var memoryYear = DateTime.Now.Year - 1;
+        var memories = CreateSampleImageMemories(1, 2, true, memoryYear);
+        var excludedPersonId = Guid.NewGuid();
+        var assets = memories[0].Assets.ToList();
+        assets[0].People = new List<PersonResponseDto> { new PersonResponseDto { Id = excludedPersonId } };
+        var keptId = assets[1].Id;
+
+        _mockAccountSettings.Setup(x => x.ExcludedPeople).Returns(new List<Guid> { excludedPersonId });
+        _mockImmichApi.Setup(x => x.SearchMemoriesAsync(It.IsAny<DateTimeOffset>(), null, null, null, null, null, null, null, MemoryType.On_this_day, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(memories);
+
+        var result = (await _memoryAssetsPool.GetAssets(10, CancellationToken.None)).ToList();
+
+        Assert.That(result.Select(a => a.Id), Is.EquivalentTo(new[] { keptId }));
+    }
+
+    [Test]
     public async Task LoadAssets_DoesNotFetchAssetInfo_WhenExifInfoIsPresent()
     {
         // Arrange

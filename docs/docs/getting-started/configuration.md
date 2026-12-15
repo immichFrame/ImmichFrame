@@ -191,6 +191,9 @@ Accounts:
     # UUID of People
     People: # string[]
       - UUID
+    # UUID of excluded people: any photo with one of them in it is never shown
+    ExcludedPeople: # string[]
+      - UUID
     # Tag values (full hierarchical paths, case-sensitive)
     Tags: # string[]
       - "Vacation"

@@ -2081,6 +2081,14 @@
             },
             "nullable": true
           },
+          "excludedPeople": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "nullable": true
+          },
           "tags": {
             "type": "array",
             "items": {
