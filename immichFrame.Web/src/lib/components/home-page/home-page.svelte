@@ -432,9 +432,10 @@
 
 		// Try queued assets before reloading after an individual asset failure.
 		refreshInterval = window.setInterval(() => {
-			if (error || (assetsState.error && !assetBacklog.length)) {
+			const retryAsset = assetsState.error && !isHandlingAssetTransition;
+			if (error || (retryAsset && !assetBacklog.length)) {
 				window.location.reload();
-			} else if (assetsState.error) {
+			} else if (retryAsset) {
 				handleDone(false, true).catch(() => {
 					error = true;
 				});
