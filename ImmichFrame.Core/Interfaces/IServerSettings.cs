@@ -17,6 +17,7 @@
         public bool ShowOnThisDayMemories { get; }
         public bool ShowBirthdayMemories { get; }
         public bool ShowFavorites { get; }
+        public bool ShowSharedAlbums { get; }
         public bool ShowArchived { get; }
         public bool ShowVideos { get; }
         public int? ImagesFromDays { get; }

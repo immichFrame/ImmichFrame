@@ -172,6 +172,8 @@ Accounts:
     ShowBirthdayMemories: true # boolean
     # If this is set, favorites are displayed.
     ShowFavorites: false # boolean
+    # If this is set, every album other users share with this account is displayed, without listing its UUID.
+    ShowSharedAlbums: false # boolean
     # If this is set, assets marked archived are displayed.
     ShowArchived: false # boolean
     # If this is set, video assets are included in the slideshow.
@@ -206,6 +208,12 @@ If this is enabled, the web api required the `Authorization`-Header with `Bearer
 ### Filtering on Albums or People
 
 You can get the UUIDs from the URL of the album/person. For this URL: `https://demo.immich.app/albums/85c85b29-c95d-4a8b-90f7-c87da1d518ba` this is the UUID: `85c85b29-c95d-4a8b-90f7-c87da1d518ba`
+
+### Showing shared albums
+
+With `ShowSharedAlbums` set, ImmichFrame shows every album that other users share with the account, and picks up newly shared albums by itself after at most `RefreshAlbumPeopleInterval` hours. This suits a dedicated frame account: share an album with it in Immich and the album appears on the frame. The albums the account owns are not included; list those under `Albums`.
+
+Like `Albums`, `People`, `Tags` and `ShowFavorites`, this is a source: once any source is set, the rest of the account's library is no longer shown.
 
 ### Filtering on Tags
 

@@ -178,6 +178,12 @@ export const accountFields: FieldDef<ServerAccountSettings>[] = [
 		help: 'Only used when Memories is on. Immich creates these for people with a birth date set.'
 	},
 	{ key: 'showFavorites', label: 'Favorites', type: 'checkbox' },
+	{
+		key: 'showSharedAlbums',
+		label: 'Shared albums',
+		type: 'checkbox',
+		help: 'Every album other users share with this account, without listing its ID.'
+	},
 	{ key: 'showArchived', label: 'Archived', type: 'checkbox' },
 	{ key: 'showVideos', label: 'Videos', type: 'checkbox' },
 	{ key: 'imagesFromDays', label: 'Images from (days back)', type: 'number' },

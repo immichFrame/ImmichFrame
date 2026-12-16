@@ -9,12 +9,13 @@ public class AccountSearchPool(IApiCache apiCache, ImmichApi immichApi, IAccount
     public async Task<long> GetAssetCount(CancellationToken ct = default)
     {
         var tagIds = await ResolveTagIds(ct);
-        if (SearchFilters.HasConfiguredSource(accountSettings) && !SearchFilters.HasMatchingBranch(accountSettings, tagIds))
+        var sharedAlbumIds = await ResolveSharedAlbumIds(ct);
+        if (SearchFilters.HasConfiguredSource(accountSettings) && !SearchFilters.HasMatchingBranch(accountSettings, tagIds, sharedAlbumIds))
         {
             return 0;
         }
 
-        var filter = SearchFilters.ForAccount(accountSettings, tagIds);
+        var filter = SearchFilters.ForAccount(accountSettings, tagIds, sharedAlbumIds);
         return await apiCache.GetOrAddAsync("stats", async () =>
         {
             var stats = await immichApi.SearchAssetStatisticsAsync(new StatisticsSearchDto
@@ -28,7 +29,8 @@ public class AccountSearchPool(IApiCache apiCache, ImmichApi immichApi, IAccount
     public async Task<IEnumerable<AssetResponseDto>> GetAssets(int requested, CancellationToken ct = default)
     {
         var tagIds = await ResolveTagIds(ct);
-        if (SearchFilters.HasConfiguredSource(accountSettings) && !SearchFilters.HasMatchingBranch(accountSettings, tagIds))
+        var sharedAlbumIds = await ResolveSharedAlbumIds(ct);
+        if (SearchFilters.HasConfiguredSource(accountSettings) && !SearchFilters.HasMatchingBranch(accountSettings, tagIds, sharedAlbumIds))
         {
             return [];
         }
@@ -38,8 +40,22 @@ public class AccountSearchPool(IApiCache apiCache, ImmichApi immichApi, IAccount
             Size = requested,
             WithExif = true,
             WithPeople = true,
-            Filter = SearchFilters.ForAccount(accountSettings, tagIds)
+            Filter = SearchFilters.ForAccount(accountSettings, tagIds, sharedAlbumIds)
         }, ct);
+    }
+
+    // Albums other users shared with this account. Their assets are not in the account's own
+    // library, so a search finds them only through an album filter.
+    private async Task<IReadOnlyList<Guid>> ResolveSharedAlbumIds(CancellationToken ct)
+    {
+        if (!accountSettings.ShowSharedAlbums)
+        {
+            return [];
+        }
+
+        var albums = await apiCache.GetOrAddAsync($"sharedAlbums_{accountSettings.ImmichServerUrl}",
+            () => immichApi.GetAllAlbumsAsync(null, null, false, null, null, ct));
+        return albums.Select(album => album.Id).ToList();
     }
 
     private async Task<IReadOnlyList<Guid>> ResolveTagIds(CancellationToken ct)

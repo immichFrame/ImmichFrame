@@ -75,6 +75,7 @@ export type ServerAccountSettings = {
     showOnThisDayMemories?: boolean;
     showBirthdayMemories?: boolean;
     showFavorites?: boolean;
+    showSharedAlbums?: boolean;
     showArchived?: boolean;
     showVideos?: boolean;
     imagesFromDays?: number | null;

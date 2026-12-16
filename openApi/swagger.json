@@ -2036,6 +2036,9 @@
           "showFavorites": {
             "type": "boolean"
           },
+          "showSharedAlbums": {
+            "type": "boolean"
+          },
           "showArchived": {
             "type": "boolean"
           },
