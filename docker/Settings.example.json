@@ -47,6 +47,7 @@
       "ShowOnThisDayMemories": true,
       "ShowBirthdayMemories": true,
       "ShowFavorites": false,
+      "ShowSharedAlbums": false,
       "ShowArchived": false,
       "ShowVideos": false,
       "ImagesFromDays": null,

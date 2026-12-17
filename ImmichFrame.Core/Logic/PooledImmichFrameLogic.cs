@@ -37,6 +37,7 @@ public class PooledImmichFrameLogic : IAccountImmichFrameLogic, IDisposable
     private IAssetPool BuildPool(IAccountSettings accountSettings)
     {
         var hasSource = accountSettings.ShowFavorites
+            || accountSettings.ShowSharedAlbums
             || (accountSettings.Albums?.Any() ?? false)
             || (accountSettings.People?.Any() ?? false)
             || (accountSettings.Tags?.Any() ?? false);

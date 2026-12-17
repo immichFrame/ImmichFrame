@@ -50,6 +50,18 @@ namespace ImmichFrame.Core.Tests.Logic.AccountSelection
         }
 
         [Test]
+        public async Task GetNextAsset_AllAccountsEmpty_ReturnsNull()
+        {
+            var account = CreateAccount(0, Enumerable.Empty<AssetResponseDto>());
+            var strategy = CreateStrategy(account.Object);
+
+            var next = await strategy.GetNextAsset();
+
+            Assert.That(next, Is.Null);
+            account.Verify(a => a.GetNextAsset(), Times.Never);
+        }
+
+        [Test]
         public async Task GetAssets_AllAccountsEmpty_ReturnsEmptyWithoutNaN()
         {
             var account1 = CreateAccount(0, Enumerable.Empty<AssetResponseDto>());

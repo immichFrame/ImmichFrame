@@ -85,6 +85,7 @@ public class ServerAccountSettings : IAccountSettings
     public bool ShowOnThisDayMemories { get; set; } = true;
     public bool ShowBirthdayMemories { get; set; } = true;
     public bool ShowFavorites { get; set; } = false;
+    public bool ShowSharedAlbums { get; set; } = false;
     public bool ShowArchived { get; set; } = false;
     public bool ShowVideos { get; set; } = false;
 

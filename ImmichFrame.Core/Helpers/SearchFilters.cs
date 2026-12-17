@@ -41,11 +41,13 @@ public static class SearchFilters
 
     public static bool HasConfiguredSource(IAccountSettings settings) =>
         settings.ShowFavorites
+        || settings.ShowSharedAlbums
         || settings.Albums is { Count: > 0 }
         || settings.People is { Count: > 0 }
         || settings.Tags is { Count: > 0 };
 
-    public static SearchFilter ForAccount(IAccountSettings settings, IReadOnlyCollection<Guid> tagIds)
+    public static SearchFilter ForAccount(IAccountSettings settings, IReadOnlyCollection<Guid> tagIds,
+        IReadOnlyCollection<Guid>? sharedAlbumIds = null)
     {
         var filter = new SearchFilter
         {
@@ -57,7 +59,7 @@ public static class SearchFilters
             Rating = Rating(settings)
         };
 
-        var branches = Branches(settings, tagIds);
+        var branches = Branches(settings, tagIds, sharedAlbumIds);
         if (branches.Count > 0)
         {
             filter.Or = branches;
@@ -66,10 +68,12 @@ public static class SearchFilters
         return filter;
     }
 
-    public static bool HasMatchingBranch(IAccountSettings settings, IReadOnlyCollection<Guid> tagIds) =>
-        Branches(settings, tagIds).Count > 0;
+    public static bool HasMatchingBranch(IAccountSettings settings, IReadOnlyCollection<Guid> tagIds,
+        IReadOnlyCollection<Guid>? sharedAlbumIds = null) =>
+        Branches(settings, tagIds, sharedAlbumIds).Count > 0;
 
-    private static List<SearchFilterBranch> Branches(IAccountSettings settings, IReadOnlyCollection<Guid> tagIds)
+    private static List<SearchFilterBranch> Branches(IAccountSettings settings, IReadOnlyCollection<Guid> tagIds,
+        IReadOnlyCollection<Guid>? sharedAlbumIds)
     {
         var branches = new List<SearchFilterBranch>();
         if (settings.ShowFavorites)
@@ -77,7 +81,9 @@ public static class SearchFilters
             branches.Add(new SearchFilterBranch { IsFavorite = new BoolFilter { Eq = true } });
         }
 
-        if (settings.Albums is { Count: > 0 } albums)
+        // Albums shared with the account join the configured ones in a single branch.
+        var albums = (settings.Albums ?? []).Union(sharedAlbumIds ?? []).ToList();
+        if (albums.Count > 0)
         {
             branches.Add(new SearchFilterBranch { AlbumIds = new IdsFilter { Any = albums } });
         }

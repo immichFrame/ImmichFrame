@@ -45,6 +45,7 @@ Accounts:
   ShowOnThisDayMemories: true
   ShowBirthdayMemories: true
   ShowFavorites: true
+  ShowSharedAlbums: true
   ShowArchived: true
   ShowVideos: true
   ImagesFromDays: 7
@@ -66,6 +67,7 @@ Accounts:
   ShowOnThisDayMemories: true
   ShowBirthdayMemories: true
   ShowFavorites: true
+  ShowSharedAlbums: true
   ShowArchived: true
   ShowVideos: true
   ImagesFromDays: 7

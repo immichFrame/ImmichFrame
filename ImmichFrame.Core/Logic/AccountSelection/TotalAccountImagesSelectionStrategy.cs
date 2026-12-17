@@ -19,6 +19,12 @@ public class TotalAccountImagesSelectionStrategy(
         }
 
         var chosen = await _accounts.ChooseOne(logic => logic.GetTotalAssets());
+        if (chosen == null)
+        {
+            // Every account reported zero assets, so there is nothing to choose from.
+            _logger.LogDebug("No account has any assets, returning no asset");
+            return null;
+        }
 
         var asset = await chosen.GetNextAsset();
         if (asset != null)
