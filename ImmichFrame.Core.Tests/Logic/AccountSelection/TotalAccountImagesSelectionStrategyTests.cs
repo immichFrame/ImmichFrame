@@ -19,6 +19,108 @@ namespace ImmichFrame.Core.Tests.Logic.AccountSelection
             _mockTracker
                 .Setup(t => t.RecordAssetLocation(It.IsAny<IAccountImmichFrameLogic>(), It.IsAny<Guid>()))
                 .ReturnsAsync(true);
+            _mockTracker
+                .Setup(t => t.AccountsFor(It.IsAny<Guid>()))
+                .Returns(new List<IAccountImmichFrameLogic>());
+        }
+
+        private static ApiException Refused(int status = 400) =>
+            new("refused", status, "{\"message\":\"Not found or no asset.view access\"}",
+                new Dictionary<string, IEnumerable<string>>(), null);
+
+        private void TrackerNames(params IAccountImmichFrameLogic[] accounts) =>
+            _mockTracker.Setup(t => t.AccountsFor(It.IsAny<Guid>())).Returns(accounts.ToList());
+
+        [Test]
+        public async Task ForAsset_TrackedAccountServesAsset_OtherAccountsAreNotAsked()
+        {
+            var account1 = CreateAccount(1, []);
+            var account2 = CreateAccount(1, []);
+            var strategy = CreateStrategy(account1.Object, account2.Object);
+            TrackerNames(account2.Object);
+            var asked = new List<IAccountImmichFrameLogic>();
+
+            var result = await strategy.ForAsset(Guid.NewGuid(), account =>
+            {
+                asked.Add(account);
+                return Task.FromResult("ok");
+            });
+
+            Assert.That(result, Is.EqualTo("ok"));
+            Assert.That(asked, Is.EqualTo(new[] { account2.Object }));
+        }
+
+        [Test]
+        public async Task ForAsset_TrackedAccountFailsAsynchronously_FallsBackToNextAccount()
+        {
+            var account1 = CreateAccount(1, []);
+            var account2 = CreateAccount(1, []);
+            var strategy = CreateStrategy(account1.Object, account2.Object);
+            // A false positive: the tracker names account1, but only account2 can see the asset.
+            TrackerNames(account1.Object, account2.Object);
+
+            var result = await strategy.ForAsset(Guid.NewGuid(), async account =>
+            {
+                await Task.Yield();
+                if (account == account1.Object) throw Refused();
+                return "ok";
+            });
+
+            Assert.That(result, Is.EqualTo("ok"));
+        }
+
+        [Test]
+        public async Task ForAsset_AssetUnknownToTracker_TriesEveryAccount()
+        {
+            var account1 = CreateAccount(1, []);
+            var account2 = CreateAccount(1, []);
+            var strategy = CreateStrategy(account1.Object, account2.Object);
+
+            var result = await strategy.ForAsset(Guid.NewGuid(), account =>
+                account == account2.Object ? Task.FromResult("ok") : Task.FromException<string>(Refused()));
+
+            Assert.That(result, Is.EqualTo("ok"));
+        }
+
+        [Test]
+        public async Task ForAsset_TrackerNamesRemovedAccount_RemovedAccountIsNotAsked()
+        {
+            var current = CreateAccount(1, []);
+            var removed = CreateAccount(1, []);
+            var strategy = CreateStrategy(current.Object);
+            TrackerNames(removed.Object);
+            var asked = new List<IAccountImmichFrameLogic>();
+
+            await strategy.ForAsset(Guid.NewGuid(), account =>
+            {
+                asked.Add(account);
+                return Task.FromResult("ok");
+            });
+
+            Assert.That(asked, Is.EqualTo(new[] { current.Object }));
+        }
+
+        [Test]
+        public void ForAsset_EveryAccountFails_ThrowsTheLikelyAccountsError()
+        {
+            var account1 = CreateAccount(1, []);
+            var account2 = CreateAccount(1, []);
+            var strategy = CreateStrategy(account1.Object, account2.Object);
+            TrackerNames(account2.Object);
+
+            var thrown = Assert.ThrowsAsync<ApiException>(() => strategy.ForAsset(Guid.NewGuid(), account =>
+                Task.FromException<string>(Refused(account == account2.Object ? 416 : 400))));
+
+            Assert.That(thrown!.StatusCode, Is.EqualTo(416));
+        }
+
+        [Test]
+        public void ForAsset_NoAccounts_ThrowsAssetNotFound()
+        {
+            var strategy = CreateStrategy();
+
+            Assert.ThrowsAsync<ImmichFrame.Core.Exceptions.AssetNotFoundException>(() =>
+                strategy.ForAsset(Guid.NewGuid(), _ => Task.FromResult("ok")));
         }
 
         private TotalAccountImagesSelectionStrategy CreateStrategy(params IAccountImmichFrameLogic[] accounts)

@@ -1,3 +1,5 @@
+using ImmichFrame.Core.Exceptions;
+using System.Runtime.ExceptionServices;
 using ImmichFrame.Core.Api;
 using ImmichFrame.Core.Helpers;
 using ImmichFrame.Core.Interfaces;
@@ -97,6 +99,40 @@ public class TotalAccountImagesSelectionStrategy(
         return assets;
     }
 
-    public T ForAsset<T>(Guid assetId, Func<IAccountImmichFrameLogic, T> f)
-        => _tracker.ForAsset(assetId, f);
+    public async Task<T> ForAsset<T>(Guid assetId, Func<IAccountImmichFrameLogic, Task<T>> f)
+    {
+        // The tracker's answer is a hint: it can name an account that never served the asset
+        // (a Bloom filter false positive) and it knows nothing about assets handed out before
+        // the last settings reload. So try its accounts first, then every other account.
+        var likely = _tracker.AccountsFor(assetId).Where(_accounts.Contains).ToList();
+        ExceptionDispatchInfo? first = null;
+
+        foreach (var account in likely.Concat(_accounts.Except(likely)))
+        {
+            try
+            {
+                return await f(account);
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception e)
+            {
+                first ??= ExceptionDispatchInfo.Capture(e);
+                _logger.LogDebug(e, "Asset {assetId} could not be served by this account, trying the next one", assetId);
+            }
+        }
+
+        if (first == null)
+        {
+            _logger.LogError("Failed to locate account for asset {assetId}", assetId);
+            throw new AssetNotFoundException($"Asset {assetId} was not found in any account");
+        }
+
+        // Every account failed, so report what the most likely one said: callers act on its
+        // status code (a 416 for a bad video range, for example).
+        first.Throw();
+        throw first.SourceException;
+    }
 }
