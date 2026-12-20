@@ -300,6 +300,82 @@ public class AccountSearchPoolTests
         _api.Verify(a => a.SearchRandomAsync(It.IsAny<RandomSearchDto>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
+    [Test]
+    public async Task GetAssets_RevokedSharedAlbum_RefreshesAndRetries()
+    {
+        var revoked = Guid.NewGuid();
+        var kept = Guid.NewGuid();
+        _settings.SetupGet(s => s.ShowSharedAlbums).Returns(true);
+        _api.SetupSequence(a => a.GetAllAlbumsAsync(It.IsAny<Guid?>(), It.IsAny<Guid?>(), It.IsAny<bool?>(), It.IsAny<bool?>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<AlbumResponseDto> { new() { Id = revoked }, new() { Id = kept } })
+            .ReturnsAsync(new List<AlbumResponseDto> { new() { Id = kept } });
+        _api.SetupSequence(a => a.SearchRandomAsync(It.IsAny<RandomSearchDto>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(AlbumAccessDenied())
+            .ReturnsAsync(new List<AssetResponseDto> { new() });
+
+        var result = await _pool.GetAssets(1);
+
+        Assert.That(result.Count(), Is.EqualTo(1));
+        _cache.Verify(c => c.Remove(It.IsAny<string>()), Times.Once);
+        _api.Verify(a => a.SearchRandomAsync(It.Is<RandomSearchDto>(dto =>
+            !dto.Filter!.Or.Single().AlbumIds!.Any.Contains(revoked) &&
+            dto.Filter.Or.Single().AlbumIds!.Any.Contains(kept)), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Test]
+    public void GetAssets_SearchFailsButSharedAlbumsUnchanged_Rethrows()
+    {
+        var sharedId = Guid.NewGuid();
+        _settings.SetupGet(s => s.ShowSharedAlbums).Returns(true);
+        SetupSharedAlbums(sharedId);
+        _api.Setup(a => a.SearchRandomAsync(It.IsAny<RandomSearchDto>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(AlbumAccessDenied());
+
+        Assert.ThrowsAsync<ApiException>(async () => await _pool.GetAssets(1));
+
+        _cache.Verify(c => c.Remove(It.IsAny<string>()), Times.Once);
+        _api.Verify(a => a.SearchRandomAsync(It.IsAny<RandomSearchDto>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Test]
+    public void GetAssets_SearchFailsWithoutSharedAlbums_DoesNotRecover()
+    {
+        _settings.SetupGet(s => s.ShowFavorites).Returns(true);
+        _api.Setup(a => a.SearchRandomAsync(It.IsAny<RandomSearchDto>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(AlbumAccessDenied());
+
+        Assert.ThrowsAsync<ApiException>(async () => await _pool.GetAssets(1));
+
+        _cache.Verify(c => c.Remove(It.IsAny<string>()), Times.Never);
+        _api.Verify(a => a.SearchRandomAsync(It.IsAny<RandomSearchDto>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Test]
+    public async Task GetAssetCount_RevokedSharedAlbum_RefreshesAndRetries()
+    {
+        var revoked = Guid.NewGuid();
+        var kept = Guid.NewGuid();
+        _settings.SetupGet(s => s.ShowSharedAlbums).Returns(true);
+        _api.SetupSequence(a => a.GetAllAlbumsAsync(It.IsAny<Guid?>(), It.IsAny<Guid?>(), It.IsAny<bool?>(), It.IsAny<bool?>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<AlbumResponseDto> { new() { Id = revoked }, new() { Id = kept } })
+            .ReturnsAsync(new List<AlbumResponseDto> { new() { Id = kept } });
+        _api.SetupSequence(a => a.SearchAssetStatisticsAsync(It.IsAny<StatisticsSearchDto>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(AlbumAccessDenied())
+            .ReturnsAsync(new SearchStatisticsResponseDto { Total = 4 });
+
+        var count = await _pool.GetAssetCount();
+
+        Assert.That(count, Is.EqualTo(4));
+        _cache.Verify(c => c.Remove(It.IsAny<string>()), Times.Once);
+        _api.Verify(a => a.SearchAssetStatisticsAsync(It.Is<StatisticsSearchDto>(dto =>
+            !dto.Filter!.Or.Single().AlbumIds!.Any.Contains(revoked) &&
+            dto.Filter.Or.Single().AlbumIds!.Any.Contains(kept)), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    private static ApiException AlbumAccessDenied() =>
+        new("Not found or no album.read access", 400, string.Empty,
+            new Dictionary<string, IEnumerable<string>>(), null!);
+
     private void SetupSharedAlbums(params Guid[] ids) =>
         _api.Setup(a => a.GetAllAlbumsAsync(It.IsAny<Guid?>(), It.IsAny<Guid?>(), It.IsAny<bool?>(), It.IsAny<bool?>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(ids.Select(id => new AlbumResponseDto { Id = id }).ToList<AlbumResponseDto>());
