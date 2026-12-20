@@ -81,6 +81,7 @@ export type ServerAccountSettings = {
     imagesFromDate?: string | null;
     imagesUntilDate?: string | null;
     albums?: string[] | null;
+    showSharedAlbums?: boolean;
     excludedAlbums?: string[] | null;
     people?: string[] | null;
     tags?: string[] | null;
