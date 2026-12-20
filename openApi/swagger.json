@@ -2065,6 +2065,9 @@
             },
             "nullable": true
           },
+          "showSharedAlbums": {
+            "type": "boolean"
+          },
           "excludedAlbums": {
             "type": "array",
             "items": {

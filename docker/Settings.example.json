@@ -55,6 +55,7 @@
       "Albums": [
         "UUID"
       ],
+      "ShowSharedAlbums": false,
       "ExcludedAlbums": [
         "UUID"
       ],
