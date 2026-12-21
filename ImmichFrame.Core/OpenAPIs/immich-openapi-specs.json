@@ -27265,11 +27265,9 @@
         },
         "required": [
           "count",
-          "facets",
           "items",
           "nextCursor",
-          "nextPage",
-          "total"
+          "nextPage"
         ],
         "type": "object"
       },
@@ -27589,7 +27587,6 @@
           }
         },
         "required": [
-          "albums",
           "assets"
         ],
         "type": "object"
