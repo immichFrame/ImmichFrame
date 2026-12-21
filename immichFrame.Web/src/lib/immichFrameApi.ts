@@ -97,185 +97,57 @@ export type AccountTestResultDto = {
 };
 export type ExifResponseDto = {
     city?: string | null;
+    state?: string | null;
     country?: string | null;
     dateTimeOriginal?: string | null;
     description?: string | null;
-    exifImageHeight?: number | null;
     exifImageWidth?: number | null;
-    exposureTime?: string | null;
-    fNumber?: number | null;
+    exifImageHeight?: number | null;
+    orientation?: string | null;
     fileSizeInByte?: number | null;
-    focalLength?: number | null;
-    iso?: number | null;
-    latitude?: number | null;
-    lensModel?: string | null;
-    longitude?: number | null;
     make?: string | null;
     model?: string | null;
-    modifyDate?: string | null;
-    orientation?: string | null;
-    projectionType?: string | null;
+    fNumber?: number | null;
+    exposureTime?: string | null;
+    focalLength?: number | null;
+    iso?: number | null;
     rating?: number | null;
-    state?: string | null;
-    timeZone?: string | null;
-    additionalProperties?: {
-        [key: string]: any | null;
-    } | null;
-};
-export type UserResponseDto = {
-    avatarColor: UserAvatarColor;
-    email: string;
-    id: string;
-    name: string;
-    profileChangedAt: string;
-    profileImagePath: string;
-    additionalProperties?: {
-        [key: string]: any | null;
-    } | null;
-};
-export type PersonOtherResponseDto = {
-    birthDate?: string | null;
-    name: string;
-    role: PersonUserRole;
-    sharedById: string;
-    additionalProperties?: {
-        [key: string]: any | null;
-    } | null;
-};
-export type PeopleUserResponseDto = {
-    avatarColor: UserAvatarColor;
-    email: string;
-    id: string;
-    name: string;
-    profileChangedAt: string;
-    profileImagePath: string;
-    role: PersonUserRole;
-    additionalProperties?: {
-        [key: string]: any | null;
-    } | null;
 };
 export type PersonResponseDto = {
-    birthDate?: string | null;
-    color?: string | null;
     id: string;
-    isFavorite?: boolean | null;
-    isHidden?: boolean;
     name: string;
-    otherPeople: PersonOtherResponseDto[];
-    sharedBy: PeopleUserResponseDto[];
-    sharedWith: PeopleUserResponseDto[];
-    thumbnailPath: string;
-    updatedAt?: string | null;
-    additionalProperties?: {
-        [key: string]: any | null;
-    } | null;
-};
-export type AssetStackResponseDto = {
-    assetCount?: number;
-    id: string;
-    primaryAssetId: string;
-    additionalProperties?: {
-        [key: string]: any | null;
-    } | null;
+    birthDate?: string | null;
 };
 export type TagResponseDto = {
-    color?: string | null;
-    createdAt: string;
     id: string;
     name: string;
-    parentId?: string | null;
-    updatedAt: string;
     value: string;
-    additionalProperties?: {
-        [key: string]: any | null;
-    } | null;
 };
 export type AssetResponseDto = {
-    immichServerUrl?: string | null;
-    checksum: string;
-    createdAt: string;
-    duplicateId?: string | null;
-    duration?: number | null;
-    exifInfo?: ExifResponseDto;
-    fileCreatedAt: string;
-    fileModifiedAt: string;
-    hasMetadata?: boolean;
-    height?: number | null;
     id: string;
-    isArchived?: boolean;
-    isEdited?: boolean;
-    isFavorite?: boolean;
-    isOffline?: boolean;
-    isTrashed?: boolean;
-    libraryId?: string | null;
-    livePhotoVideoId?: string | null;
-    localDateTime: string;
-    originalFileName: string;
-    originalMimeType?: string | null;
-    originalPath: string;
-    owner?: UserResponseDto;
-    ownerId: string;
-    people?: PersonResponseDto[] | null;
-    resized?: boolean | null;
-    stack?: AssetStackResponseDto;
-    tags?: TagResponseDto[] | null;
-    thumbhash?: string | null;
     "type": AssetTypeEnum;
-    updatedAt: string;
-    visibility: AssetVisibility;
-    width?: number | null;
-    additionalProperties?: {
-        [key: string]: any | null;
-    } | null;
+    originalFileName: string;
+    localDateTime: string;
+    duration?: number | null;
+    thumbhash?: string | null;
+    exifInfo?: ExifResponseDto;
+    people?: PersonResponseDto[] | null;
+    tags?: TagResponseDto[] | null;
+    immichServerUrl?: string | null;
 };
 export type AssetFaceResponseDto = {
-    boundingBoxX1?: number;
-    boundingBoxX2?: number;
-    boundingBoxY1?: number;
-    boundingBoxY2?: number;
     id: string;
-    imageHeight?: number;
-    imageWidth?: number;
+    boundingBoxX1: number;
+    boundingBoxX2: number;
+    boundingBoxY1: number;
+    boundingBoxY2: number;
+    imageWidth: number;
+    imageHeight: number;
     person?: PersonResponseDto;
-    sourceType?: SourceType;
-    additionalProperties?: {
-        [key: string]: any | null;
-    } | null;
-};
-export type AlbumUserResponseDto = {
-    role: AlbumUserRole;
-    user: UserResponseDto;
-    additionalProperties?: {
-        [key: string]: any | null;
-    } | null;
-};
-export type ContributorCountResponseDto = {
-    assetCount?: number;
-    userId: string;
-    additionalProperties?: {
-        [key: string]: any | null;
-    } | null;
 };
 export type AlbumResponseDto = {
-    albumName: string;
-    albumThumbnailAssetId?: string | null;
-    albumUsers: AlbumUserResponseDto[];
-    assetCount?: number;
-    contributorCounts?: ContributorCountResponseDto[] | null;
-    createdAt: string;
-    description: string;
-    endDate?: string | null;
-    hasSharedLink?: boolean;
     id: string;
-    isActivityEnabled?: boolean;
-    lastModifiedAssetTimestamp?: string | null;
-    order?: AssetOrder;
-    shared?: boolean;
-    startDate?: string | null;
-    updatedAt: string;
-    additionalProperties?: {
-        [key: string]: any | null;
-    } | null;
+    albumName: string;
 };
 export type ImageResponse = {
     randomImageBase64: string | null;
@@ -536,25 +408,6 @@ export const AdminUiState = {
     File: "file"
 } as const;
 export type AdminUiState = (typeof AdminUiState)[keyof typeof AdminUiState];
-export const UserAvatarColor = {
-    Primary: "primary",
-    Pink: "pink",
-    Red: "red",
-    Yellow: "yellow",
-    Blue: "blue",
-    Green: "green",
-    Purple: "purple",
-    Orange: "orange",
-    Gray: "gray",
-    Amber: "amber"
-} as const;
-export type UserAvatarColor = (typeof UserAvatarColor)[keyof typeof UserAvatarColor];
-export const PersonUserRole = {
-    Read: "read",
-    Write: "write",
-    Admin: "admin"
-} as const;
-export type PersonUserRole = (typeof PersonUserRole)[keyof typeof PersonUserRole];
 export const AssetTypeEnum = {
     Image: "image",
     Video: "video",
@@ -562,27 +415,3 @@ export const AssetTypeEnum = {
     Other: "other"
 } as const;
 export type AssetTypeEnum = (typeof AssetTypeEnum)[keyof typeof AssetTypeEnum];
-export const AssetVisibility = {
-    Archive: "archive",
-    Timeline: "timeline",
-    Hidden: "hidden",
-    Locked: "locked"
-} as const;
-export type AssetVisibility = (typeof AssetVisibility)[keyof typeof AssetVisibility];
-export const SourceType = {
-    MachineLearning: "machineLearning",
-    Exif: "exif",
-    Manual: "manual"
-} as const;
-export type SourceType = (typeof SourceType)[keyof typeof SourceType];
-export const AlbumUserRole = {
-    Editor: "editor",
-    Owner: "owner",
-    Viewer: "viewer"
-} as const;
-export type AlbumUserRole = (typeof AlbumUserRole)[keyof typeof AlbumUserRole];
-export const AssetOrder = {
-    Asc: "asc",
-    Desc: "desc"
-} as const;
-export type AssetOrder = (typeof AssetOrder)[keyof typeof AssetOrder];

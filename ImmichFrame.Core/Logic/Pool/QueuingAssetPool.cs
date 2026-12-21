@@ -1,5 +1,5 @@
 using System.Threading.Channels;
-using ImmichFrame.Core.Api;
+using ImmichFrame.Core.Models;
 using Microsoft.Extensions.Logging;
 
 namespace ImmichFrame.Core.Logic.Pool;
