@@ -69,6 +69,19 @@ public class ImmichApiHttpClientExtensionsTests
         Assert.That(origin.ReceivedRequests.Single(), Does.Contain($"{ApiKeyHeader}: {ApiKeySentinel}"));
     }
 
+    [Test]
+    public async Task NamedClient_SendsUserAgent()
+    {
+        using var origin = new StubServer(_ => "HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n");
+        origin.Start();
+
+        using var client = CreateRegisteredClient();
+        await client.GetAsync($"{LoopbackUrl(origin.Port)}/api/server/version");
+
+        Assert.That(origin.ReceivedRequests.Single(), Does.Match(@"\r\nUser-Agent: ImmichFrame/\d+(\.\d+)+\r\n"),
+            "Firewalls in front of Immich may block requests without a User-Agent.");
+    }
+
     // A fixed port is needed because the redirect Location has to be written before the target listens.
     private const int RedirectTargetPort = 18099;
 
