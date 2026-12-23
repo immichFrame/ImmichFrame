@@ -73,8 +73,11 @@
 
 	// Person's name, with their age at the time the photo was taken in brackets when ShowPeopleAge is on and a birthday is set, e.g. "John (7)"
 	function formatPerson(person: PersonResponseDto): string {
-		if (showPeopleAge && person.birthDate && assetDate) {
-			const age = differenceInYears(new Date(assetDate), new Date(person.birthDate));
+		const birth = /^(\d{4})-(\d{2})-(\d{2})/.exec(person.birthDate ?? '');
+		if (showPeopleAge && birth && time) {
+			const birthDay = new Date(Number(birth[1]), Number(birth[2]) - 1, Number(birth[3]));
+			const photoDay = new Date(time.getFullYear(), time.getMonth(), time.getDate());
+			const age = differenceInYears(photoDay, birthDay);
 			if (age >= 0) {
 				return `${person.name} (${age})`;
 			}
