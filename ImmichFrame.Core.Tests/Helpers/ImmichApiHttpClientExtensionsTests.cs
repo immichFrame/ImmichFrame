@@ -17,12 +17,13 @@ public class ImmichApiHttpClientExtensionsTests
 {
     private const string ApiKeyHeader = "X-API-KEY";
     private const string ApiKeySentinel = "immich-key-sentinel";
+    private const string Version = "1.2.3.4";
 
     private static HttpClient CreateRegisteredClient()
     {
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddImmichApiHttpClient();
+        services.AddImmichApiHttpClient(Version);
 
         var factory = services.BuildServiceProvider()
             .GetRequiredService<IHttpClientFactory>();
@@ -78,7 +79,7 @@ public class ImmichApiHttpClientExtensionsTests
         using var client = CreateRegisteredClient();
         await client.GetAsync($"{LoopbackUrl(origin.Port)}/api/server/version");
 
-        Assert.That(origin.ReceivedRequests.Single(), Does.Match(@"\r\nUser-Agent: ImmichFrame/\d+(\.\d+)+\r\n"),
+        Assert.That(origin.ReceivedRequests.Single(), Does.Contain($"\r\nUser-Agent: ImmichFrame/{Version}\r\n"),
             "Firewalls in front of Immich may block requests without a User-Agent.");
     }
 
