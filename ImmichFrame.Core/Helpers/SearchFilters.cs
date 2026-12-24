@@ -1,15 +1,16 @@
-using ImmichFrame.Core.Api;
+using ImmichFrame.Core.Immich;
+using ImmichFrame.Core.Immich.Client.Models;
 using ImmichFrame.Core.Interfaces;
 
 namespace ImmichFrame.Core.Helpers;
 
 public static class SearchFilters
 {
-    public static NullableDateFilter NotTrashed() => new() { Eq = null };
+    public static DateFilterNullable NotTrashed() => new NullDateFilter();
 
     public static EnumFilterAssetVisibility Visibility(IAccountSettings settings)
     {
-        var visibilities = new List<AssetVisibility> { AssetVisibility.Timeline };
+        var visibilities = new List<AssetVisibility?> { AssetVisibility.Timeline };
         if (settings.ShowArchived)
         {
             visibilities.Add(AssetVisibility.Archive);
@@ -25,12 +26,12 @@ public static class SearchFilters
             return null;
         }
 
-        return new IdsFilter { None = excluded };
+        return new IdsFilter { None = Ids(excluded) };
     }
 
     public static EnumFilterAssetType Types(IAccountSettings settings)
     {
-        var types = new List<AssetTypeEnum> { AssetTypeEnum.IMAGE };
+        var types = new List<AssetTypeEnum?> { AssetTypeEnum.IMAGE };
         if (settings.ShowVideos)
         {
             types.Add(AssetTypeEnum.VIDEO);
@@ -79,17 +80,17 @@ public static class SearchFilters
 
         if (settings.Albums is { Count: > 0 } albums)
         {
-            branches.Add(new SearchFilterBranch { AlbumIds = new IdsFilter { Any = albums } });
+            branches.Add(new SearchFilterBranch { AlbumIds = new IdsFilter { Any = Ids(albums) } });
         }
 
         if (settings.People is { Count: > 0 } people)
         {
-            branches.Add(new SearchFilterBranch { PersonIds = new IdsFilter { Any = people } });
+            branches.Add(new SearchFilterBranch { PersonIds = new IdsFilter { Any = Ids(people) } });
         }
 
         if (tagIds.Count > 0)
         {
-            branches.Add(new SearchFilterBranch { TagIds = new IdsFilter { Any = tagIds.ToList() } });
+            branches.Add(new SearchFilterBranch { TagIds = new IdsFilter { Any = Ids(tagIds) } });
         }
 
         return branches;
@@ -118,4 +119,7 @@ public static class SearchFilters
 
     private static NumberFilterNullable? Rating(IAccountSettings settings) =>
         settings.Rating is int rating ? new NumberFilterNullable { Gte = rating } : null;
+
+    // The generated filter models use List<Guid?>.
+    private static List<Guid?> Ids(IEnumerable<Guid> ids) => ids.Select(id => (Guid?)id).ToList();
 }

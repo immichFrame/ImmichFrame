@@ -4,7 +4,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <SpaRoot>..\immichFrame.Web</SpaRoot>
     <SpaProxyLaunchCommand>npm run dev -- --host</SpaProxyLaunchCommand>
-    <SpaProxyServerUrl>https://localhost:5173</SpaProxyServerUrl>
+    <SpaProxyServerUrl>http://localhost:5173</SpaProxyServerUrl>
     <Version>1.0.25.0</Version>
   </PropertyGroup>
 

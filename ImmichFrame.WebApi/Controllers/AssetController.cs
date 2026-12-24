@@ -1,6 +1,6 @@
 using System.Globalization;
-using ImmichFrame.Core.Api;
 using ImmichFrame.Core.Exceptions;
+using ImmichFrame.Core.Immich;
 using ImmichFrame.Core.Interfaces;
 using ImmichFrame.Core.Models;
 using ImmichFrame.WebApi.Models;
@@ -75,7 +75,7 @@ namespace ImmichFrame.WebApi.Controllers
         [ProducesResponseType(typeof(FileStreamResult), StatusCodes.Status200OK)]
         public async Task<IActionResult> GetImage(Guid id, string clientIdentifier = "")
         {
-            return await GetAsset(id, clientIdentifier, AssetTypeEnum.IMAGE);
+            return await GetAsset(id, clientIdentifier, AssetTypeEnum.Image);
         }
 
         [HttpGet("{id}/Asset", Name = "GetAsset")]
@@ -95,7 +95,7 @@ namespace ImmichFrame.WebApi.Controllers
             {
                 asset = await _logic.GetAsset(id, assetType, rangeHeader);
             }
-            catch (ApiException ex) when (ex.StatusCode == 416)
+            catch (ImmichApiException ex) when (ex.StatusCode == 416)
             {
                 return StatusCode(StatusCodes.Status416RangeNotSatisfiable);
             }
@@ -145,7 +145,7 @@ namespace ImmichFrame.WebApi.Controllers
             {
                 var candidate = await _logic.GetNextAsset();
                 if (candidate == null) break;
-                if (candidate.Type == AssetTypeEnum.IMAGE)
+                if (candidate.Type == AssetTypeEnum.Image)
                 {
                     randomAsset = candidate;
                     break;
@@ -155,7 +155,7 @@ namespace ImmichFrame.WebApi.Controllers
             if (randomAsset == null)
                 throw new AssetNotFoundException("No image asset was found");
 
-            var asset = await _logic.GetAsset(randomAsset.Id, AssetTypeEnum.IMAGE);
+            var asset = await _logic.GetAsset(randomAsset.Id, AssetTypeEnum.Image);
             var notification = new AssetRequestedNotification(randomAsset.Id, sanitizedClientIdentifier);
             _ = _logic.SendWebhookNotification(notification);
 

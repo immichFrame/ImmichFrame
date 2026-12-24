@@ -1,5 +1,5 @@
-using ImmichFrame.Core.Api;
 using ImmichFrame.Core.Helpers;
+using ImmichFrame.Core.Immich;
 using ImmichFrame.Core.Interfaces;
 
 namespace ImmichFrame.WebApi.Helpers
@@ -13,8 +13,8 @@ namespace ImmichFrame.WebApi.Helpers
         /// <summary>
         /// The minimum Immich server version supported by this version of ImmichFrame.
         /// </summary>
-        public const int MinimumSupportedMajorVersion = 3;
-        public const int MinimumSupportedMinorVersion = 3;
+        public const int MinimumSupportedMajorVersion = 4;
+        public const int MinimumSupportedMinorVersion = 0;
         public const int MinimumSupportedPatchVersion = 0;
 
         public static readonly Version MinimumSupportedVersion = new(
@@ -35,7 +35,7 @@ namespace ImmichFrame.WebApi.Helpers
 
                 using var cts = new CancellationTokenSource(RequestTimeout);
                 var version = await immichApi.GetServerVersionAsync(cts.Token);
-                var versionString = $"{version.Major}.{version.Minor}.{version.Patch}";
+                var versionString = version.ToString();
 
                 if (!IsSupported(version))
                 {
@@ -94,9 +94,9 @@ namespace ImmichFrame.WebApi.Helpers
             return results.All(r => r.Success);
         }
 
-        private static bool IsSupported(ServerVersionResponseDto version)
+        private static bool IsSupported(ImmichServerVersion version)
         {
-            var numeric = new Version((int)version.Major, (int)version.Minor, (int)version.Patch);
+            var numeric = new Version(version.Major, version.Minor, version.Patch);
             if (numeric == MinimumSupportedVersion && version.Prerelease != null)
                 return false;
 

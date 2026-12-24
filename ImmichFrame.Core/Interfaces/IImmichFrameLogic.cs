@@ -1,5 +1,4 @@
-﻿using ImmichFrame.Core.Api;
-using ImmichFrame.Core.Models;
+﻿using ImmichFrame.Core.Models;
 
 
 namespace ImmichFrame.Core.Interfaces
