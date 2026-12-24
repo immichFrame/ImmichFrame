@@ -31,6 +31,7 @@ export type ProblemDetails = {
 };
 export type GeneralSettings = {
     downloadImages?: boolean;
+    offlineMode?: boolean;
     language?: string | null;
     imageLocationFormat?: string | null;
     photoDateFormat?: string | null;
@@ -167,6 +168,7 @@ export type ClientSettingsDto = {
     interval?: number;
     transitionDuration?: number;
     downloadImages?: boolean;
+    offlineMode?: boolean;
     renewImagesDuration?: number;
     showClock?: boolean;
     clockFormat?: string | null;

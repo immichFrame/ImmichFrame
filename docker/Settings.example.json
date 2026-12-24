@@ -3,6 +3,7 @@
     "AuthenticationSecret": null,
     "DownloadImages": false,
     "RenewImagesDuration": 30,
+    "OfflineMode": false,
     "Webcalendars": [
       "calendarurl"
     ],
