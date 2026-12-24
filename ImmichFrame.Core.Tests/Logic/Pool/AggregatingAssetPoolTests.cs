@@ -1,6 +1,6 @@
 using Moq;
 using NUnit.Framework;
-using ImmichFrame.Core.Api; // For AssetResponseDto
+using ImmichFrame.Core.Models; // For AssetResponseDto
 using ImmichFrame.Core.Logic.Pool; // For AggregatingAssetPool and IAssetPool (non-generic)
 
 namespace ImmichFrame.Core.Tests.Logic.Pool
@@ -22,7 +22,7 @@ namespace ImmichFrame.Core.Tests.Logic.Pool
             // AggregatingAssetPool takes IEnumerable<IAssetPool> in constructor
         }
 
-        private AssetResponseDto CreateAsset(string id) => new AssetResponseDto { Id = FixtureHelpers.GuidFor(id), OriginalPath = $"/path/{id}.jpg", Type = AssetTypeEnum.IMAGE, ExifInfo = new ExifResponseDto() };
+        private AssetResponseDto CreateAsset(string id) => new AssetResponseDto { Id = FixtureHelpers.GuidFor(id), OriginalFileName = $"{id}.jpg", Type = AssetTypeEnum.Image, ExifInfo = new ExifResponseDto() };
 
         [Test]
         public async Task GetAssetCount_NoPools_ReturnsZero()

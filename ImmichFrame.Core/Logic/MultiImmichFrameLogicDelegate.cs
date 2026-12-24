@@ -1,5 +1,4 @@
 using System.Collections.Frozen;
-using ImmichFrame.Core.Api;
 using ImmichFrame.Core.Helpers;
 using ImmichFrame.Core.Interfaces;
 using ImmichFrame.Core.Models;
