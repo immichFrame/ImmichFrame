@@ -9,12 +9,14 @@
 		"prepare": "svelte-kit sync",
 		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
 		"check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
+		"test": "node --test",
 		"lint": "prettier --check . && eslint .",
 		"format": "prettier --write .",
 		"api": "oazapfts --enumStyle=as-const ../openApi/swagger.json src/lib/immichFrameApi.ts"
 	},
 	"devDependencies": {
 		"@castlenine/svelte-qrcode": "^2.3.0",
+		"@csstools/postcss-oklab-function": "^5.0.17",
 		"@immich/ui": "^0.85.0",
 		"@mdi/js": "^7.4.47",
 		"@sveltejs/adapter-static": "^3.0.5",
