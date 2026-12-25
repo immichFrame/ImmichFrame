@@ -204,7 +204,7 @@
 	<ImageOverlay asset={asset[1]} albums={asset[3]} />
 {/if}
 
-<div class="immichframe_image relative place-self-center overflow-hidden">
+<div class="immichframe_image relative place-self-center">
 	<!-- Container with zoom-effect -->
 	<div
 		class="relative w-full h-full {enableZoom ? 'zoom' : ''} {enablePan ? 'pan' : ''}"
