@@ -264,6 +264,7 @@ https://github.com/mammuth/jellyfin-plugin-immichframe-screensaver
 
 :::note
 Jellyfin plugins are not sandboxed: they run inside the server process with the same privileges as Jellyfin itself, and have auto-updates enabled by default. For better security, review the source code and consider installing the plugin manually (or disable auto-updates for it).
+:::
 
 ## Keyboard
 **Settings** - Up arrow  
