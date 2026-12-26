@@ -1186,6 +1186,10 @@
             "format": "date-time",
             "nullable": true
           },
+          "timeZone": {
+            "type": "string",
+            "nullable": true
+          },
           "description": {
             "type": "string",
             "nullable": true
