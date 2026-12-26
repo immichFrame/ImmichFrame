@@ -52,19 +52,19 @@
 			Intl.DateTimeFormat(undefined, { timeZone });
 			return timeZone;
 		} catch {
-			const match = timeZone?.match(/^UTC([+-])(\d{1,2})(:\d{2})?$/i);
+			const match = timeZone.match(/^UTC([+-])(\d{1,2})(:\d{2})?$/i);
 			if (match) {
 				const [, sign, hours, minutes = ''] = match;
 				const paddedHours = hours.padStart(2, '0');
 				return `${sign}${paddedHours}${minutes}`;
 			}
 		}
-		return 'UTC';
 	}
 	let desc = $derived(asset.exifInfo?.description ?? '');
+	let timeZone = $derived(asset.exifInfo?.timeZone && parseExifTimeZone(asset.exifInfo.timeZone));
 	let time = $derived(
-		asset.exifInfo?.dateTimeOriginal && asset.exifInfo?.timeZone
-			? new TZDate(asset.exifInfo.dateTimeOriginal, parseExifTimeZone(asset.exifInfo.timeZone))
+		asset.exifInfo?.dateTimeOriginal && timeZone
+			? new TZDate(asset.exifInfo.dateTimeOriginal, timeZone)
 			: new TZDate(asset.localDateTime, 'UTC')
 	);
 	const selectedLocale = $configStore.language;
