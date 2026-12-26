@@ -41,6 +41,7 @@ internal static class ImmichMapping
         State = exif.State,
         Country = exif.Country,
         DateTimeOriginal = exif.DateTimeOriginal,
+        TimeZone = exif.TimeZone,
         Description = exif.Description,
         ExifImageWidth = exif.ExifImageWidth,
         ExifImageHeight = exif.ExifImageHeight,

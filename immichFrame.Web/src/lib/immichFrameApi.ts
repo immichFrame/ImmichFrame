@@ -100,6 +100,7 @@ export type ExifResponseDto = {
     state?: string | null;
     country?: string | null;
     dateTimeOriginal?: string | null;
+    timeZone?: string | null;
     description?: string | null;
     exifImageWidth?: number | null;
     exifImageHeight?: number | null;
