@@ -695,6 +695,38 @@
         }
       }
     },
+    "/api/Asset/{id}/Displayed": {
+      "post": {
+        "tags": [
+          "Asset"
+        ],
+        "operationId": "MarkAssetDisplayed",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "clientIdentifier",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "default": ""
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/Asset/RandomImageAndInfo": {
       "get": {
         "tags": [
@@ -1449,6 +1481,7 @@
       },
       "ImageResponse": {
         "required": [
+          "assetId",
           "imageLocation",
           "photoDate",
           "randomImageBase64",
@@ -1456,6 +1489,10 @@
         ],
         "type": "object",
         "properties": {
+          "assetId": {
+            "type": "string",
+            "format": "uuid"
+          },
           "randomImageBase64": {
             "type": "string",
             "nullable": true

@@ -241,9 +241,12 @@ A client can be identified by the `ClientIdentifier`. You can set/overwrite the 
 
 Events will always contain a `Name`, `ClientIdentifier` and a `DateTime` to differentiate, but can contain more information.
 
-| **Event**                  | **Description**                      | **Payload**                                                                                                                                             |
-| -------------------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| AssetRequestedNotification | Notifies when an asset is requested. | `{"Name":"AssetRequestedNotification", "ClientIdentifier": "Frame_Kitchen", "DateTime":"2024-11-16T21:37:19.4933981+01:00", "RequestedAssetId":"UUID"}` |
+| **Event**                  | **Description**                                | **Payload**                                                                                                                                             |
+| -------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| AssetRequestedNotification | Notifies when an asset is requested.           | `{"Name":"AssetRequestedNotification", "ClientIdentifier": "Frame_Kitchen", "DateTime":"2024-11-16T21:37:19.4933981+01:00", "RequestedAssetId":"UUID"}` |
+| AssetDisplayedNotification | Notifies when an asset is shown by a client.   | `{"Name":"AssetDisplayedNotification", "ClientIdentifier": "Frame_Kitchen", "DateTime":"2024-11-16T21:37:19.4933981+01:00", "AssetId":"UUID"}`       |
+
+The web client sends this event when an asset actually appears on screen. Other clients send it when they support the `POST /api/Asset/{id}/Displayed` endpoint.
 
 ### Multiple Immich Accounts
 

@@ -195,6 +195,14 @@
 
 			if (currentEpoch !== transitionEpoch) return;
 
+			if (!assetsState.error) {
+				for (const asset of displayingAssets) {
+					api
+						.markAssetDisplayed(asset.id, { clientIdentifier: $clientIdentifierStore })
+						.catch(() => {});
+				}
+			}
+
 			await assetComponent?.play?.();
 			progressBar.play();
 			consecutiveErrorSkips = 0;

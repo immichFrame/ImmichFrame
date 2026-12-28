@@ -151,6 +151,7 @@ export type AlbumResponseDto = {
     albumName: string;
 };
 export type ImageResponse = {
+    assetId: string;
     randomImageBase64: string | null;
     thumbHashImageBase64: string | null;
     photoDate: string | null;
@@ -344,6 +345,16 @@ export function getAsset(id: string, { clientIdentifier, assetType }: {
         assetType
     }))}`, {
         ...opts
+    });
+}
+export function markAssetDisplayed(id: string, { clientIdentifier }: {
+    clientIdentifier?: string;
+} = {}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.fetchText(`/api/Asset/${encodeURIComponent(id)}/Displayed${QS.query(QS.explode({
+        clientIdentifier
+    }))}`, {
+        ...opts,
+        method: "POST"
     });
 }
 export function getRandomImageAndInfo({ clientIdentifier }: {
