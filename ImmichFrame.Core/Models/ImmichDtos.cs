@@ -69,6 +69,7 @@ public class ExifResponseDto
     public string? State { get; set; }
     public string? Country { get; set; }
     public DateTimeOffset? DateTimeOriginal { get; set; }
+    public string? TimeZone { get; set; }
     public string? Description { get; set; }
     public int? ExifImageWidth { get; set; }
     public int? ExifImageHeight { get; set; }
