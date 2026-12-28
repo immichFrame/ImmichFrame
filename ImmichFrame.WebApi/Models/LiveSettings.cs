@@ -31,6 +31,7 @@ public class LiveGeneralSettings(ISettingsProvider _provider) : IGeneralSettings
     public string? PhotoDateFormat => Current.PhotoDateFormat;
     public bool ShowImageDesc => Current.ShowImageDesc;
     public bool ShowPeopleDesc => Current.ShowPeopleDesc;
+    public bool ShowPeopleAge => Current.ShowPeopleAge;
     public bool ShowTagsDesc => Current.ShowTagsDesc;
     public bool ShowAlbumName => Current.ShowAlbumName;
     public bool ShowImageLocation => Current.ShowImageLocation;

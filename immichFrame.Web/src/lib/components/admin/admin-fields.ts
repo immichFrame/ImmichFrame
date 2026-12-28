@@ -80,6 +80,12 @@ export const generalSections: SectionDef[] = [
 			},
 			{ key: 'showImageDesc', label: 'Show image description', type: 'checkbox' },
 			{ key: 'showPeopleDesc', label: 'Show people', type: 'checkbox' },
+			{
+				key: 'showPeopleAge',
+				label: "Show people's age",
+				type: 'checkbox',
+				help: 'Age when the photo was taken. Needs "Show people" and a birthday in Immich.'
+			},
 			{ key: 'showTagsDesc', label: 'Show tags', type: 'checkbox' },
 			{ key: 'showAlbumName', label: 'Show album name', type: 'checkbox' },
 			{ key: 'showImageLocation', label: 'Show image location', type: 'checkbox' },
