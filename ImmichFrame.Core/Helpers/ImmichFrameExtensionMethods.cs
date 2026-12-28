@@ -1,5 +1,5 @@
 
-using ImmichFrame.Core.Api;
+using ImmichFrame.Core.Models;
 using Microsoft.Extensions.Logging;
 
 public static class ImmichFrameExtensionMethods

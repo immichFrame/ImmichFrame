@@ -1,6 +1,7 @@
 using Moq;
 using NUnit.Framework;
-using ImmichFrame.Core.Api;
+using ImmichFrame.Core.Immich;
+using ImmichFrame.Core.Models;
 using ImmichFrame.Core.Interfaces;
 using ImmichFrame.Core.Logic.AccountSelection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -24,9 +25,8 @@ namespace ImmichFrame.Core.Tests.Logic.AccountSelection
                 .Returns(new List<IAccountImmichFrameLogic>());
         }
 
-        private static ApiException Refused(int status = 400) =>
-            new("refused", status, "{\"message\":\"Not found or no asset.view access\"}",
-                new Dictionary<string, IEnumerable<string>>(), null);
+        private static ImmichApiException Refused(int status = 400) =>
+            new("GET /assets/{id}/thumbnail", status, "{\"message\":\"Not found or no asset.view access\"}");
 
         private void TrackerNames(params IAccountImmichFrameLogic[] accounts) =>
             _mockTracker.Setup(t => t.AccountsFor(It.IsAny<Guid>())).Returns(accounts.ToList());
@@ -108,7 +108,7 @@ namespace ImmichFrame.Core.Tests.Logic.AccountSelection
             var strategy = CreateStrategy(account1.Object, account2.Object);
             TrackerNames(account2.Object);
 
-            var thrown = Assert.ThrowsAsync<ApiException>(() => strategy.ForAsset(Guid.NewGuid(), account =>
+            var thrown = Assert.ThrowsAsync<ImmichApiException>(() => strategy.ForAsset(Guid.NewGuid(), account =>
                 Task.FromException<string>(Refused(account == account2.Object ? 416 : 400))));
 
             Assert.That(thrown!.StatusCode, Is.EqualTo(416));
@@ -137,8 +137,8 @@ namespace ImmichFrame.Core.Tests.Logic.AccountSelection
         private static AssetResponseDto CreateAsset() => new()
         {
             Id = Guid.NewGuid(),
-            OriginalPath = "/path/asset.jpg",
-            Type = AssetTypeEnum.IMAGE,
+            OriginalFileName = "asset.jpg",
+            Type = AssetTypeEnum.Image,
         };
 
         [Test]

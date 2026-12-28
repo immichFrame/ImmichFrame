@@ -1,4 +1,3 @@
-using ImmichFrame.Core.Api;
 using ImmichFrame.Core.Interfaces;
 using ImmichFrame.Core.Models;
 using Microsoft.Extensions.Logging;

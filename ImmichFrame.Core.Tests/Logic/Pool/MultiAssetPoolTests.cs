@@ -5,7 +5,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using ImmichFrame.Core.Api;
+using ImmichFrame.Core.Models;
 using ImmichFrame.Core.Logic.Pool;
 using NUnit.Framework.Constraints;
 
@@ -27,7 +27,7 @@ namespace ImmichFrame.Core.Tests.Logic.Pool
             _mockPool3 = new Mock<IAssetPool>();
         }
 
-        private AssetResponseDto CreateAsset(string id) => new AssetResponseDto { Id = FixtureHelpers.GuidFor(id), OriginalPath = $"/path/{id}.jpg", Type = AssetTypeEnum.IMAGE, ExifInfo = new ExifResponseDto() };
+        private AssetResponseDto CreateAsset(string id) => new AssetResponseDto { Id = FixtureHelpers.GuidFor(id), OriginalFileName = $"{id}.jpg", Type = AssetTypeEnum.Image, ExifInfo = new ExifResponseDto() };
 
         [Test]
         public async Task GetAssetCount_NoPools_ReturnsZero()
