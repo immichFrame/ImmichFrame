@@ -6,6 +6,7 @@ using ImmichFrame.Core.Logic.Pool;
 using Moq;
 using NUnit.Framework;
 using AssetResponseDto = ImmichFrame.Core.Models.AssetResponseDto;
+using AlbumResponseDto = ImmichFrame.Core.Models.AlbumResponseDto;
 using TagResponseDto = ImmichFrame.Core.Models.TagResponseDto;
 
 namespace ImmichFrame.Core.Tests.Logic.Pool;
@@ -26,6 +27,8 @@ public class AccountSearchPoolTests
             .Returns<string, Func<Task<IReadOnlyList<TagResponseDto>>>>((_, factory) => factory());
         _cache.Setup(c => c.GetOrAddAsync(It.IsAny<string>(), It.IsAny<Func<Task<long>>>()))
             .Returns<string, Func<Task<long>>>((_, factory) => factory());
+        _cache.Setup(c => c.GetOrAddAsync(It.IsAny<string>(), It.IsAny<Func<Task<IReadOnlySet<Guid>>>>()))
+            .Returns<string, Func<Task<IReadOnlySet<Guid>>>>((_, factory) => factory());
         _api = new Mock<IImmichApi>();
         _api.Setup(a => a.SearchRandomAsync(It.IsAny<RandomSearchDto>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new List<AssetResponseDto>());
@@ -255,6 +258,132 @@ public class AccountSearchPoolTests
 
         _api.Verify(a => a.CountAssetsAsync(It.IsAny<StatisticsSearchDto>(), It.IsAny<CancellationToken>()), Times.Once);
     }
+
+    [Test]
+    public async Task GetAssets_UnreadableExcludedAlbum_SearchesAgainWithoutIt()
+    {
+        var readable = Guid.NewGuid();
+        var unreadable = Guid.NewGuid();
+        _settings.SetupGet(s => s.ExcludedAlbums).Returns(new List<Guid> { readable, unreadable });
+        var asset = new AssetResponseDto { Id = Guid.NewGuid() };
+        RefuseSearchesNaming(unreadable, otherwise: [asset]);
+        SetupReadableAlbums(readable);
+
+        var result = await _pool.GetAssets(5);
+
+        Assert.That(result, Is.EqualTo(new[] { asset }));
+        _api.Verify(a => a.SearchRandomAsync(It.Is<RandomSearchDto>(dto =>
+            dto.Filter!.AlbumIds!.None!.Contains(readable) && !dto.Filter.AlbumIds.None.Contains(unreadable)
+        ), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Test]
+    public async Task GetAssets_UnreadableAlbum_KeepsTheOtherAlbums()
+    {
+        var readable = Guid.NewGuid();
+        var unreadable = Guid.NewGuid();
+        _settings.SetupGet(s => s.Albums).Returns(new List<Guid> { readable, unreadable });
+        RefuseSearchesNaming(unreadable, otherwise: []);
+        SetupReadableAlbums(readable);
+
+        await _pool.GetAssets(5);
+
+        _api.Verify(a => a.SearchRandomAsync(It.Is<RandomSearchDto>(dto =>
+            dto.Filter!.Or!.Single().AlbumIds!.Any!.Contains(readable) && !dto.Filter.Or!.Single().AlbumIds!.Any!.Contains(unreadable)
+        ), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Test]
+    public async Task GetAssets_UnreadableAlbum_IsLeftOutOfLaterSearchesWithoutAnotherRefusal()
+    {
+        var unreadable = Guid.NewGuid();
+        _settings.SetupGet(s => s.ExcludedAlbums).Returns(new List<Guid> { unreadable });
+        RefuseSearchesNaming(unreadable, otherwise: []);
+        SetupReadableAlbums();
+
+        await _pool.GetAssets(5);
+        await _pool.GetAssets(5);
+
+        // One refused search, then one search for each call.
+        _api.Verify(a => a.SearchRandomAsync(It.IsAny<RandomSearchDto>(), It.IsAny<CancellationToken>()), Times.Exactly(3));
+    }
+
+    [Test]
+    public async Task GetAssets_OnlyUnreadableAlbums_ReturnsNothingInsteadOfTheLibrary()
+    {
+        var unreadable = Guid.NewGuid();
+        _settings.SetupGet(s => s.Albums).Returns(new List<Guid> { unreadable });
+        RefuseSearchesNaming(unreadable, otherwise: [new AssetResponseDto { Id = Guid.NewGuid() }]);
+        SetupReadableAlbums();
+
+        var result = await _pool.GetAssets(5);
+
+        Assert.That(result, Is.Empty);
+        _api.Verify(a => a.SearchRandomAsync(It.IsAny<RandomSearchDto>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Test]
+    public void GetAssets_RefusedWithEveryAlbumReadable_Throws()
+    {
+        var readable = Guid.NewGuid();
+        _settings.SetupGet(s => s.Albums).Returns(new List<Guid> { readable });
+        RefuseSearchesNaming(readable, otherwise: []);
+        SetupReadableAlbums(readable);
+
+        Assert.ThrowsAsync<ImmichApiException>(() => _pool.GetAssets(5));
+        _api.Verify(a => a.SearchRandomAsync(It.IsAny<RandomSearchDto>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Test]
+    public void GetAssets_RefusedWithoutAlbums_ThrowsWithoutListingAlbums()
+    {
+        _api.Setup(a => a.SearchRandomAsync(It.IsAny<RandomSearchDto>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new ImmichApiException("POST /search/random", 400, null));
+
+        Assert.ThrowsAsync<ImmichApiException>(() => _pool.GetAssets(5));
+        _api.Verify(a => a.GetAllAlbumsAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Test]
+    public async Task GetAssets_ReadableAlbums_DoesNotListAlbums()
+    {
+        _settings.SetupGet(s => s.Albums).Returns(new List<Guid> { Guid.NewGuid() });
+
+        await _pool.GetAssets(5);
+
+        _api.Verify(a => a.GetAllAlbumsAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Test]
+    public async Task GetAssetCount_UnreadableExcludedAlbum_CountsWithoutIt()
+    {
+        var unreadable = Guid.NewGuid();
+        _settings.SetupGet(s => s.ExcludedAlbums).Returns(new List<Guid> { unreadable });
+        _api.Setup(a => a.CountAssetsAsync(It.IsAny<StatisticsSearchDto>(), It.IsAny<CancellationToken>()))
+            .Returns<StatisticsSearchDto, CancellationToken>((dto, _) => dto.Filter!.AlbumIds == null
+                ? Task.FromResult(9L)
+                : Task.FromException<long>(new ImmichApiException("POST /search/statistics", 400, null)));
+        SetupReadableAlbums();
+
+        Assert.That(await _pool.GetAssetCount(), Is.EqualTo(9));
+    }
+
+    private void SetupReadableAlbums(params Guid[] ids) =>
+        _api.Setup(a => a.GetAllAlbumsAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(ids.Select(id => new AlbumResponseDto { Id = id }).ToList());
+
+    // Immich's behaviour: a search naming an album the account cannot read is refused as a whole.
+    private void RefuseSearchesNaming(Guid albumId, IReadOnlyList<AssetResponseDto> otherwise) =>
+        _api.Setup(a => a.SearchRandomAsync(It.IsAny<RandomSearchDto>(), It.IsAny<CancellationToken>()))
+            .Returns<RandomSearchDto, CancellationToken>((dto, _) =>
+            {
+                var named = (dto.Filter!.AlbumIds?.None ?? [])
+                    .Concat((dto.Filter.Or ?? []).SelectMany(branch => branch.AlbumIds?.Any ?? []));
+                return named.Contains(albumId)
+                    ? Task.FromException<IReadOnlyList<AssetResponseDto>>(
+                        new ImmichApiException("POST /search/random", 400, "{\"message\":\"Not found or no album.read access\"}"))
+                    : Task.FromResult(otherwise);
+            });
 
     private void VerifyRandom(Func<RandomSearchDto, bool> match) =>
         _api.Verify(a => a.SearchRandomAsync(It.Is<RandomSearchDto>(dto => match(dto)), It.IsAny<CancellationToken>()), Times.Once);

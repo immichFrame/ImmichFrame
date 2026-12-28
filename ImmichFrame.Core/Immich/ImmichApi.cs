@@ -73,6 +73,13 @@ public class ImmichApi : IImmichApi
         return albums.Select(a => a.ToModel()).ToList();
     }
 
+    public async Task<IReadOnlyList<AlbumResponseDto>> GetAllAlbumsAsync(CancellationToken ct = default)
+    {
+        var albums = await GetJsonListAsync("GET /albums", Client.Models.AlbumResponseDto.CreateFromDiscriminatorValue,
+            o => _client.Albums.GetAsync(c => c.Options.Add(o), ct), ct);
+        return albums.Select(a => a.ToModel()).ToList();
+    }
+
     public async Task<IReadOnlyList<TagResponseDto>> GetAllTagsAsync(CancellationToken ct = default)
     {
         var tags = await GetJsonListAsync("GET /tags", Client.Models.TagResponseDto.CreateFromDiscriminatorValue,
