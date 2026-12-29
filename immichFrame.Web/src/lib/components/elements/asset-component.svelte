@@ -98,7 +98,7 @@
 {:else if loaded}
 	{#key assets}
 		<div
-			class="grid absolute h-dvh-safe w-screen"
+			class="grid absolute h-dvh-safe w-screen overflow-hidden"
 			out:fade={{ duration: transitionDuration / 2 }}
 			in:fade={{ duration: transitionDuration / 2, delay: transitionDelay }}
 		>
@@ -106,7 +106,7 @@
 				<div class="grid grid-cols-2">
 					<div
 						id="image_portrait_1"
-						class="relative grid border-r-2 border-frame-primary h-dvh-safe"
+						class="relative grid border-r-2 border-frame-primary h-dvh-safe overflow-hidden"
 					>
 						<Asset
 							asset={assets[0]}
@@ -131,7 +131,7 @@
 					</div>
 					<div
 						id="image_portrait_2"
-						class="relative grid border-l-2 border-frame-primary h-dvh-safe"
+						class="relative grid border-l-2 border-frame-primary h-dvh-safe overflow-hidden"
 					>
 						<Asset
 							asset={assets[1]}
