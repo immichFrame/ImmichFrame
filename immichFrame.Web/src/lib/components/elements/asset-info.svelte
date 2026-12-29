@@ -109,7 +109,11 @@
 		{#if showAlbumName && albums && albums.length > 0}
 			<p id="imagealbums" class="info-item">
 				<Icon path={mdiImageAlbum} />
-				<span class="info-text" class:short-text={split}>{albums.map((x) => x.albumName).join(', ')}</span>
+				<span class="info-text" class:short-text={split}>
+					{#each albums as album (album.id)}
+						<span class="album" data-album={album.albumName}>{album.albumName}</span>
+					{/each}
+				</span>
 			</p>
 		{/if}
 		{#if showPeopleDesc && availablePeople && availablePeople.length > 0}
@@ -148,5 +152,8 @@
 	}
 	.short-text {
 		max-width: 22vw;
+	}
+	.album:not(:first-child)::before {
+		content: ', ';
 	}
 </style>
