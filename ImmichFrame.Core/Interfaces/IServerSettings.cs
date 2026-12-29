@@ -8,6 +8,12 @@
         public void Validate();
     }
 
+    public enum ShuffleMode
+    {
+        Random,
+        Exhaustive
+    }
+
     public interface IAccountSettings
     {
         public string ImmichServerUrl { get; }
@@ -27,6 +33,7 @@
         public List<Guid> People { get; }
         public List<string> Tags { get; }
         public int? Rating { get; }
+        public ShuffleMode ShuffleMode { get; set; }
 
         public void ValidateAndInitialize();
     }
