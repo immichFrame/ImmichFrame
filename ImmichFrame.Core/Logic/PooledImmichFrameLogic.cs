@@ -4,6 +4,7 @@ using ImmichFrame.Core.Immich;
 using ImmichFrame.Core.Interfaces;
 using ImmichFrame.Core.Logic.Pool;
 using ImmichFrame.Core.Models;
+using Microsoft.Extensions.Logging;
 
 namespace ImmichFrame.Core.Logic;
 
@@ -15,8 +16,12 @@ public class PooledImmichFrameLogic : IAccountImmichFrameLogic, IDisposable
     private readonly IImmichApi _immichApi;
     private readonly string _downloadLocation = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "ImageCache");
 
-    public PooledImmichFrameLogic(IAccountSettings accountSettings, IGeneralSettings generalSettings, IHttpClientFactory httpClientFactory)
+    private readonly ILoggerFactory _loggerFactory;
+
+    public PooledImmichFrameLogic(IAccountSettings accountSettings, IGeneralSettings generalSettings, IHttpClientFactory httpClientFactory,
+        ILoggerFactory loggerFactory)
     {
+        _loggerFactory = loggerFactory;
         _generalSettings = generalSettings;
 
         var httpClient = httpClientFactory.CreateClient(ImmichApiHttpClientExtensions.ImmichApiAccountClient);
@@ -50,7 +55,7 @@ public class PooledImmichFrameLogic : IAccountImmichFrameLogic, IDisposable
         // Memories-only skips the library search. Every other case needs it.
         if (!showMemories || hasSource)
         {
-            pools.Add(new AccountSearchPool(_apiCache, _immichApi, accountSettings));
+            pools.Add(new AccountSearchPool(_apiCache, _immichApi, accountSettings, _loggerFactory.CreateLogger<AccountSearchPool>()));
         }
 
         if (showMemories)

@@ -4,6 +4,14 @@ using ImmichFrame.Core.Interfaces;
 
 namespace ImmichFrame.Core.Helpers;
 
+/// <summary>The album IDs of an account that go into a search: the ones to show and the ones to leave out.</summary>
+public record AlbumIds(IReadOnlyList<Guid> Included, IReadOnlyList<Guid> Excluded)
+{
+    public static AlbumIds From(IAccountSettings settings) => new(settings.Albums ?? [], settings.ExcludedAlbums ?? []);
+
+    public bool Any => Included.Count > 0 || Excluded.Count > 0;
+}
+
 public static class SearchFilters
 {
     public static DateFilterNullable NotTrashed() => new NullDateFilter();
@@ -19,15 +27,8 @@ public static class SearchFilters
         return new EnumFilterAssetVisibility { In = visibilities };
     }
 
-    public static IdsFilter? ExcludedAlbums(IAccountSettings settings)
-    {
-        if (settings.ExcludedAlbums is not { Count: > 0 } excluded)
-        {
-            return null;
-        }
-
-        return new IdsFilter { None = Ids(excluded) };
-    }
+    public static IdsFilter? ExcludedAlbums(IReadOnlyCollection<Guid> excludedAlbumIds) =>
+        excludedAlbumIds.Count > 0 ? new IdsFilter { None = Ids(excludedAlbumIds) } : null;
 
     public static EnumFilterAssetType Types(IAccountSettings settings)
     {
@@ -46,19 +47,20 @@ public static class SearchFilters
         || settings.People is { Count: > 0 }
         || settings.Tags is { Count: > 0 };
 
-    public static SearchFilter ForAccount(IAccountSettings settings, IReadOnlyCollection<Guid> tagIds)
+    /// <param name="albums">The account's albums to send. Immich refuses the whole search over one it cannot read.</param>
+    public static SearchFilter ForAccount(IAccountSettings settings, IReadOnlyCollection<Guid> tagIds, AlbumIds albums)
     {
         var filter = new SearchFilter
         {
             TrashedAt = NotTrashed(),
             Visibility = Visibility(settings),
             Type = Types(settings),
-            AlbumIds = ExcludedAlbums(settings),
+            AlbumIds = ExcludedAlbums(albums.Excluded),
             TakenAt = TakenAt(settings),
             Rating = Rating(settings)
         };
 
-        var branches = Branches(settings, tagIds);
+        var branches = Branches(settings, tagIds, albums.Included);
         if (branches.Count > 0)
         {
             filter.Or = branches;
@@ -67,10 +69,11 @@ public static class SearchFilters
         return filter;
     }
 
-    public static bool HasMatchingBranch(IAccountSettings settings, IReadOnlyCollection<Guid> tagIds) =>
-        Branches(settings, tagIds).Count > 0;
+    public static bool HasMatchingBranch(IAccountSettings settings, IReadOnlyCollection<Guid> tagIds, AlbumIds albums) =>
+        Branches(settings, tagIds, albums.Included).Count > 0;
 
-    private static List<SearchFilterBranch> Branches(IAccountSettings settings, IReadOnlyCollection<Guid> tagIds)
+    private static List<SearchFilterBranch> Branches(IAccountSettings settings, IReadOnlyCollection<Guid> tagIds,
+        IReadOnlyCollection<Guid> albumIds)
     {
         var branches = new List<SearchFilterBranch>();
         if (settings.ShowFavorites)
@@ -78,9 +81,9 @@ public static class SearchFilters
             branches.Add(new SearchFilterBranch { IsFavorite = new BoolFilter { Eq = true } });
         }
 
-        if (settings.Albums is { Count: > 0 } albums)
+        if (albumIds.Count > 0)
         {
-            branches.Add(new SearchFilterBranch { AlbumIds = new IdsFilter { Any = Ids(albums) } });
+            branches.Add(new SearchFilterBranch { AlbumIds = new IdsFilter { Any = Ids(albumIds) } });
         }
 
         if (settings.People is { Count: > 0 } people)

@@ -26,6 +26,9 @@ public interface IImmichApi
     /// <summary>The albums that contain the asset.</summary>
     Task<IReadOnlyList<AlbumResponseDto>> GetAlbumsForAssetAsync(Guid assetId, CancellationToken ct = default);
 
+    /// <summary>The albums the account can read: its own and the ones shared with it.</summary>
+    Task<IReadOnlyList<AlbumResponseDto>> GetAllAlbumsAsync(CancellationToken ct = default);
+
     Task<IReadOnlyList<TagResponseDto>> GetAllTagsAsync(CancellationToken ct = default);
 
     Task<IReadOnlyList<AssetResponseDto>> SearchRandomAsync(RandomSearchDto request, CancellationToken ct = default);
