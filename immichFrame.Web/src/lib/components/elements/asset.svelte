@@ -34,6 +34,7 @@
 		onVideoWaiting?: () => void;
 		onVideoPlaying?: () => void;
 		onAssetError?: () => void;
+		onDisplayed?: () => void;
 	}
 
 	let {
@@ -53,7 +54,8 @@
 		playAudio,
 		onVideoWaiting = () => {},
 		onVideoPlaying = () => {},
-		onAssetError = () => {}
+		onAssetError = () => {},
+		onDisplayed = () => {}
 	}: Props = $props();
 
 	let debug = false;
@@ -265,7 +267,10 @@
 					onAssetError();
 				}}
 				onwaiting={onVideoWaiting}
-				onplaying={onVideoPlaying}
+				onplaying={() => {
+					onDisplayed();
+					onVideoPlaying();
+				}}
 			></video>
 		{:else}
 			<img
@@ -274,6 +279,7 @@
 					: 'max-h-screen h-dvh-safe max-w-full object-contain'} w-full h-full"
 				src={asset[0]}
 				alt="data"
+				onload={onDisplayed}
 				onerror={() => {
 					console.error('Image failed to load:', asset[0]);
 					onAssetError();

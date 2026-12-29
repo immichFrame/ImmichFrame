@@ -11,6 +11,7 @@ namespace ImmichFrame.WebApi.Controllers
 {
     public class ImageResponse
     {
+        public required Guid AssetId { get; set; }
         public required string RandomImageBase64 { get; set; }
         public required string ThumbHashImageBase64 { get; set; }
         public required string PhotoDate { get; set; }
@@ -132,6 +133,18 @@ namespace ImmichFrame.WebApi.Controllers
             return File(asset.FileStream, asset.ContentType, asset.FileName, enableRangeProcessing: true);
         }
 
+        [HttpPost("{id}/Displayed", Name = "MarkAssetDisplayed")]
+        public IActionResult MarkAssetDisplayed(Guid id, string clientIdentifier = "")
+        {
+            var sanitizedClientIdentifier = clientIdentifier.SanitizeString();
+            _logger.LogDebug("Asset '{id}' displayed by '{sanitizedClientIdentifier}'", id, sanitizedClientIdentifier);
+
+            var notification = new AssetDisplayedNotification(id, sanitizedClientIdentifier);
+            _ = _logic.SendWebhookNotification(notification);
+
+            return Ok();
+        }
+
         [HttpGet("RandomImageAndInfo", Name = "GetRandomImageAndInfo")]
         [Produces("application/json")]
         public async Task<ImageResponse> GetRandomImageAndInfo(string clientIdentifier = "")
@@ -184,6 +197,7 @@ namespace ImmichFrame.WebApi.Controllers
 
             return new ImageResponse
             {
+                AssetId = randomAsset.Id,
                 RandomImageBase64 = randomImageBase64,
                 ThumbHashImageBase64 = thumbHashBase64,
                 PhotoDate = photoDate,

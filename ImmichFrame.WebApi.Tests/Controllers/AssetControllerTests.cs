@@ -2,6 +2,7 @@ using System;
 using System.Linq.Expressions;
 using System.Net;
 using System.Net.Http.Headers;
+using System.Net.Sockets;
 using System.Text;
 using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -24,10 +25,12 @@ namespace ImmichFrame.WebApi.Tests.Controllers
     {
         private WebApplicationFactory<Program> _factory;
         private Mock<HttpMessageHandler> _mockHttpMessageHandler;
+        private string? _webhookUrl;
 
         [SetUp]
         public void Setup()
         {
+            _webhookUrl = null;
             _mockHttpMessageHandler = new Mock<HttpMessageHandler>().WithServerVersion();
 
             _factory = new WebApplicationFactory<Program>()
@@ -40,6 +43,7 @@ namespace ImmichFrame.WebApi.Tests.Controllers
                         // Directly instantiate and register settings objects
                         var generalSettings = new GeneralSettings
                         {
+                            Webhook = _webhookUrl,
                             ShowWeatherDescription = false, // Assuming this corresponds to ShowWeather
                             WeatherIconUrl = "https://openweathermap.org/img/wn/{IconId}.png",
                             ShowClock = true,
@@ -124,6 +128,7 @@ namespace ImmichFrame.WebApi.Tests.Controllers
             response.EnsureSuccessStatusCode();
             var content = await response.Content.ReadAsStringAsync();
             Assert.That(content, Is.Not.Empty);
+            Assert.That((string?)JsonNode.Parse(content)!["assetId"], Is.EqualTo(expectedAssetId.ToString()));
 
             // The preview is requested with Immich's edits (crop, rotation) applied (#680).
             _mockHttpMessageHandler.Protected().Verify(
@@ -166,6 +171,41 @@ namespace ImmichFrame.WebApi.Tests.Controllers
         }
 
         [Test]
+        public async Task MarkAssetDisplayed_SendsAssetDisplayedWebhook()
+        {
+            var listener = new TcpListener(IPAddress.Loopback, 0);
+            listener.Start();
+            try
+            {
+                var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+                _webhookUrl = $"http://127.0.0.1:{port}/webhook";
+
+                var assetId = Guid.NewGuid();
+                var client = _factory.CreateClient();
+
+                var response = await client.PostAsync($"/api/Asset/{assetId}/Displayed?clientIdentifier=Frame_Kitchen", null);
+                response.EnsureSuccessStatusCode();
+
+                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                using var tcpClient = await listener.AcceptTcpClientAsync(cts.Token);
+                var body = await ReadWebhookBody(tcpClient.GetStream(), cts.Token);
+
+                var payload = JsonNode.Parse(body)!;
+                Assert.Multiple(() =>
+                {
+                    Assert.That((string?)payload["Name"], Is.EqualTo("AssetDisplayedNotification"));
+                    Assert.That((string?)payload["ClientIdentifier"], Is.EqualTo("FrameKitchen"));
+                    Assert.That((string?)payload["AssetId"], Is.EqualTo(assetId.ToString()));
+                    Assert.That(payload["DateTime"], Is.Not.Null);
+                });
+            }
+            finally
+            {
+                listener.Stop();
+            }
+        }
+
+        [Test]
         public async Task GetAssetFaces_ReturnsPersonOfEachFace()
         {
             // Immich v4 declares face.person as "PersonResponseDto or null" (OpenAPI 3.1 anyOf).
@@ -202,6 +242,16 @@ namespace ImmichFrame.WebApi.Tests.Controllers
                     req.RequestUri!.AbsolutePath == "/api/faces" &&
                     req.RequestUri.Query == $"?id={assetId}"),
                 ItExpr.IsAny<CancellationToken>());
+        }
+
+        [Test]
+        public async Task MarkAssetDisplayed_WithoutWebhookUrl_ReturnsOk()
+        {
+            var client = _factory.CreateClient();
+
+            var response = await client.PostAsync($"/api/Asset/{Guid.NewGuid()}/Displayed", null);
+
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         }
 
         [Test]
@@ -290,6 +340,51 @@ namespace ImmichFrame.WebApi.Tests.Controllers
             RespondJson("/search/random", await ImmichJson(new[] { BuildAssetResponse(assetId) }));
             var client = _factory.CreateClient();
             (await client.GetAsync("/api/Asset")).EnsureSuccessStatusCode();
+        }
+
+        // The webhook helper posts with its own HttpClient, so the test listens on a real loopback socket.
+        private static async Task<string> ReadWebhookBody(NetworkStream stream, CancellationToken ct)
+        {
+            var data = new List<byte>();
+            var buffer = new byte[4096];
+            var headerEnd = -1;
+            var contentLength = 0;
+
+            while (true)
+            {
+                var read = await stream.ReadAsync(buffer, ct);
+                Assert.That(read, Is.GreaterThan(0), "Webhook connection closed before the request body arrived.");
+                for (var i = 0; i < read; i++)
+                {
+                    data.Add(buffer[i]);
+                }
+
+                if (headerEnd < 0)
+                {
+                    var headers = Encoding.ASCII.GetString(data.ToArray());
+                    headerEnd = headers.IndexOf("\r\n\r\n", StringComparison.Ordinal);
+                    if (headerEnd >= 0)
+                    {
+                        foreach (var line in headers[..headerEnd].Split("\r\n"))
+                        {
+                            if (line.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase))
+                            {
+                                contentLength = int.Parse(line["Content-Length:".Length..].Trim());
+                            }
+                        }
+                    }
+                }
+
+                if (headerEnd >= 0 && data.Count >= headerEnd + 4 + contentLength)
+                {
+                    break;
+                }
+            }
+
+            var response = Encoding.ASCII.GetBytes("HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+            await stream.WriteAsync(response, ct);
+
+            return Encoding.UTF8.GetString(data.GetRange(headerEnd + 4, contentLength).ToArray());
         }
 
         private void RespondJson(string path, string json, bool exactPath = false) =>

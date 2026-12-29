@@ -37,6 +37,18 @@
 	let assetBacklog: api.AssetResponseDto[] = $state([]);
 
 	let displayingAssets: api.AssetResponseDto[] = $state([]);
+	let reportedDisplayAssets = new Set<string>();
+
+	function resetDisplayReports() {
+		reportedDisplayAssets = new Set();
+	}
+
+	function reportAssetDisplayed(assetId: string) {
+		if (!displayingAssets.some((asset) => asset.id === assetId)) return;
+		if (reportedDisplayAssets.has(assetId)) return;
+		reportedDisplayAssets.add(assetId);
+		api.markAssetDisplayed(assetId, { clientIdentifier: $clientIdentifierStore }).catch(() => {});
+	}
 
 	const { restartProgress, stopProgress, instantTransition } = slideshowStore;
 
@@ -238,6 +250,7 @@
 		}
 
 		displayingAssets = next;
+		resetDisplayReports();
 		await updateAssetPromises();
 		assetsState = await pickAssets(next);
 	}
@@ -255,6 +268,7 @@
 		}
 
 		displayingAssets = next;
+		resetDisplayReports();
 		await updateAssetPromises();
 		assetsState = await pickAssets(next);
 	}
@@ -503,6 +517,7 @@
 				bind:this={assetComponent}
 				bind:showInfo={infoVisible}
 				playAudio={$configStore.playAudio}
+				onAssetDisplayed={reportAssetDisplayed}
 				onVideoWaiting={async () => {
 					await progressBar.pause();
 					clearTimeout(videoStallTimeout);
