@@ -30,6 +30,7 @@ namespace ImmichFrame.WebApi.Tests.Controllers
         [SetUp]
         public void Setup()
         {
+            _webhookUrl = null;
             _mockHttpMessageHandler = new Mock<HttpMessageHandler>().WithServerVersion();
 
             _factory = new WebApplicationFactory<Program>()

@@ -33,6 +33,7 @@
 		onVideoWaiting?: () => void;
 		onVideoPlaying?: () => void;
 		onAssetError?: () => void;
+		onAssetDisplayed?: (assetId: string) => void;
 	}
 
 	let {
@@ -55,7 +56,8 @@
 		playAudio = false,
 		onVideoWaiting = () => {},
 		onVideoPlaying = () => {},
-		onAssetError = () => {}
+		onAssetError = () => {},
+		onAssetDisplayed = () => {}
 	}: Props = $props();
 	let instantTransition = slideshowStore.instantTransition;
 	let transitionDuration = $derived(
@@ -125,6 +127,7 @@
 							{onVideoWaiting}
 							{onVideoPlaying}
 							{onAssetError}
+							onDisplayed={() => onAssetDisplayed(assets[0][1].id)}
 							bind:this={primaryAssetComponent}
 							bind:showInfo
 						/>
@@ -150,6 +153,7 @@
 							{onVideoWaiting}
 							{onVideoPlaying}
 							{onAssetError}
+							onDisplayed={() => onAssetDisplayed(assets[1][1].id)}
 							bind:this={secondaryAssetComponent}
 							bind:showInfo
 						/>
@@ -174,6 +178,7 @@
 						{onVideoWaiting}
 						{onVideoPlaying}
 						{onAssetError}
+						onDisplayed={() => onAssetDisplayed(assets[0][1].id)}
 						bind:this={primaryAssetComponent}
 						bind:showInfo
 					/>
