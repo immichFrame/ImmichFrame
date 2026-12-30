@@ -177,6 +177,24 @@ public class AccountSearchPoolTests
     }
 
     [Test]
+    public async Task GetAssets_RequireAllPeople_RequiresEveryPersonInTheBranch()
+    {
+        var person1Id = Guid.NewGuid();
+        var person2Id = Guid.NewGuid();
+        _settings.SetupGet(s => s.People).Returns(new List<Guid> { person1Id, person2Id });
+        _settings.SetupGet(s => s.RequireAllPeople).Returns(true);
+
+        await _pool.GetAssets(1);
+
+        VerifyRandom(dto =>
+            dto.Filter!.Or!.Count == 1 &&
+            dto.Filter.Or!.Single().PersonIds != null &&
+            dto.Filter.Or!.Single().PersonIds.All!.Contains(person1Id) &&
+            dto.Filter.Or!.Single().PersonIds.All!.Contains(person2Id) &&
+            dto.Filter.Or!.Single().PersonIds.Any == null);
+    }
+
+    [Test]
     public async Task GetAssets_Tags_MatchFullPathCaseSensitively()
     {
         var match = Guid.NewGuid();

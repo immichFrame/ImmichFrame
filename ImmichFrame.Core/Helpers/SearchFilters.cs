@@ -85,7 +85,12 @@ public static class SearchFilters
 
         if (settings.People is { Count: > 0 } people)
         {
-            branches.Add(new SearchFilterBranch { PersonIds = new IdsFilter { Any = Ids(people) } });
+            branches.Add(new SearchFilterBranch
+            {
+                PersonIds = settings.RequireAllPeople
+                    ? new IdsFilter { All = Ids(people) }
+                    : new IdsFilter { Any = Ids(people) }
+            });
         }
 
         if (tagIds.Count > 0)
