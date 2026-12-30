@@ -6,6 +6,7 @@ namespace ImmichFrame.Core.Interfaces
         public double TransitionDuration { get; }
         public bool DownloadImages { get; }
         public int RenewImagesDuration { get; }
+        public bool OfflineMode { get; }
         public bool ShowClock { get; }
         public string? ClockFormat { get; }
         public string? ClockDateFormat { get; }

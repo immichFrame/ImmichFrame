@@ -23,6 +23,7 @@ public class LiveGeneralSettings(ISettingsProvider _provider) : IGeneralSettings
     public double TransitionDuration => Current.TransitionDuration;
     public bool DownloadImages => Current.DownloadImages;
     public int RenewImagesDuration => Current.RenewImagesDuration;
+    public bool OfflineMode => Current.OfflineMode;
     public bool ShowClock => Current.ShowClock;
     public string? ClockFormat => Current.ClockFormat;
     public string? ClockDateFormat => Current.ClockDateFormat;

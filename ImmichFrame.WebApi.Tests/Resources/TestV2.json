@@ -4,6 +4,7 @@
     "AdminPassword": "AdminPassword_TEST",
     "DownloadImages": true,
     "RenewImagesDuration": 7,
+    "OfflineMode": true,
     "Webcalendars": [
       "Webcalendars_TEST"
     ],
