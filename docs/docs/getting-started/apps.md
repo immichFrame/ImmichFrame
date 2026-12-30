@@ -257,6 +257,15 @@ The screen is configured in a 3x3 gird. You can touch or click:
   xattr -c /Applications/immichframe.app
   ```
 
+## Jellyfin Screensaver
+There exists a third-party plugin for Jellyfin. Once installed on the Jellyfin server, it swaps the default screensaver of the Jellyfin Android client with photos from ImmichFrame.
+
+https://github.com/mammuth/jellyfin-plugin-immichframe-screensaver
+
+:::note
+Jellyfin plugins are not sandboxed: they run inside the server process with the same privileges as Jellyfin itself, and have auto-updates enabled by default. For better security, review the source code and consider installing the plugin manually (or disable auto-updates for it).
+:::
+
 ## Keyboard
 **Settings** - Up arrow  
 **Quit** - Down arrow  
