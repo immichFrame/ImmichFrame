@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { limitSlideFps } from '$lib/frame-rate';
 	import { untrack } from 'svelte';
 	import {
 		type AlbumResponseDto,
@@ -208,6 +209,10 @@
 	<!-- Container with zoom-effect -->
 	<div
 		class="relative w-full h-full {enableZoom ? 'zoom' : ''} {enablePan ? 'pan' : ''}"
+		onanimationstart={(event) => {
+			if (event.target === event.currentTarget)
+				limitSlideFps(event.currentTarget, animationDuration);
+		}}
 		style="
 			--interval: {animationDuration + 2}s;
 			--originX: {hasPerson && !isVideo ? getFaceMetric(0, 'centerX') + '%' : 'center'};
@@ -296,6 +301,12 @@
 <img class="absolute flex w-full h-full z-[-1]" src={thumbhashUrl} alt="data" />
 
 <style>
+	/* Without this, Chromium can redraw the whole picture on every step of the paused animation */
+	.zoom,
+	.pan {
+		will-change: transform;
+	}
+
 	.zoom {
 		animation: zoom var(--interval) ease-out forwards;
 		transform-origin: var(--originX, center) var(--originY, center);
