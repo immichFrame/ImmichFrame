@@ -33,6 +33,9 @@ export const getPanRange = () => {
 	return { pan, scale: 1 + pan, scaleWithZoom: 1 + pan * 1.5 };
 };
 
+/** AnimationMaxFps: 0 switches the steps off: the browser draws the zoom and pan on every refresh. */
+export const isUnlimited = () => get(configStore).animationMaxFps === 0;
+
 /** The limit from the settings. A lower one trades larger steps for less work on slow devices. */
 const getMaxFps = () => {
 	const limit = Math.round(Number(get(configStore).animationMaxFps));
@@ -128,7 +131,7 @@ const stepInBrowser = (animation: Animation, fps: number) => {
  * ones on a 4K screen) the browser keeps playing it as is.
  */
 export const limitSlideFps = (element: Element, seconds: number) => {
-	if (getSmoothFps(seconds) > NATIVE_FPS) return;
+	if (isUnlimited() || getSmoothFps(seconds) > NATIVE_FPS) return;
 	const fps = getSlowAnimationFps(seconds);
 	// Browsers without getAnimations() keep playing the CSS animation as is.
 	for (const animation of element.getAnimations?.() ?? []) {
