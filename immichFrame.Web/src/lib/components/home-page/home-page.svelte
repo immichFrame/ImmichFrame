@@ -354,52 +354,59 @@
 	}
 
 	async function loadAsset(assetResponse: api.AssetResponseDto) {
-		let assetUrl: string;
+		const { id } = assetResponse;
+		const options = { clientIdentifier: $clientIdentifierStore };
 
-		if (isVideoAsset(assetResponse)) {
-			// Stream videos directly instead of preloading
-			assetUrl = api.getAssetStreamUrl(
-				assetResponse.id,
-				$clientIdentifierStore,
-				assetResponse.type
-			);
-		} else {
-			// Preload images as blobs
-			const req = await api.getAsset(assetResponse.id, {
-				clientIdentifier: $clientIdentifierStore,
-				assetType: assetResponse.type
-			});
-			if (req.status != 200) {
-				throw new Error(`Failed to load asset ${assetResponse.id}: status ${req.status}`);
+		const loadUrl = async () => {
+			if (isVideoAsset(assetResponse)) {
+				// Stream videos directly instead of preloading
+				return api.getAssetStreamUrl(id, $clientIdentifierStore, assetResponse.type);
 			}
-			assetUrl = getObjectUrl(req.data);
-		}
+			// Preload images as blobs
+			const req = await api.getAsset(id, { ...options, assetType: assetResponse.type });
+			if (req.status != 200) {
+				throw new Error(`Failed to load asset ${id}: status ${req.status}`);
+			}
+			return getObjectUrl(req.data);
+		};
 
-		let album: api.AlbumResponseDto[] | null = null;
-		if ($configStore.showAlbumName) {
-			const albumReq = await api.getAlbumInfo(assetResponse.id, {
-				clientIdentifier: $clientIdentifierStore
-			});
-			album = albumReq.data ?? [];
-		}
+		const loadAlbums = async () => {
+			if (!$configStore.showAlbumName) return [];
+			const req = await api.getAlbumInfo(id, options);
+			return req.status == 200 ? (req.data ?? []) : [];
+		};
 
-		// if the people array is already populated, there is no need to call the API again
-		if ($configStore.showPeopleDesc && (assetResponse.people ?? []).length == 0) {
-			const assetInfoRequest = await api.getAssetInfo(assetResponse.id, {
-				clientIdentifier: $clientIdentifierStore
-			});
-			assetResponse.people = assetInfoRequest.data.people;
-		}
+		const loadPeople = async () => {
+			// if the people array is already populated, there is no need to call the API again
+			if (!$configStore.showPeopleDesc || (assetResponse.people ?? []).length > 0) return;
+			const req = await api.getAssetInfo(id, options);
+			if (req.status == 200) assetResponse.people = req.data.people;
+		};
 
-		let faces: api.AssetFaceResponseDto[] = [];
-		if (!isVideoAsset(assetResponse) && ($configStore.imageZoom || $configStore.imagePan)) {
-			const facesRequest = await api.getAssetFaces(assetResponse.id, {
-				clientIdentifier: $clientIdentifierStore
-			});
-			faces = facesRequest.data;
-		}
+		const loadFaces = async () => {
+			if (isVideoAsset(assetResponse)) return [];
+			if (!$configStore.imageZoom && !$configStore.imagePan) return [];
+			const req = await api.getAssetFaces(id, options);
+			return req.status == 200 ? req.data : [];
+		};
 
-		return [assetUrl, assetResponse, faces, album] as [
+		// Missing details are no reason not to show the picture
+		const optional = async <T,>(details: Promise<T>) => {
+			try {
+				return await details;
+			} catch (err) {
+				console.warn(`Failed to load details of asset ${id}:`, err);
+			}
+		};
+
+		const [assetUrl, albums, faces] = await Promise.all([
+			loadUrl(),
+			optional(loadAlbums()),
+			optional(loadFaces()),
+			optional(loadPeople())
+		]);
+
+		return [assetUrl, assetResponse, faces ?? [], albums ?? []] as [
 			string,
 			api.AssetResponseDto,
 			api.AssetFaceResponseDto[],
