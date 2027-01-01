@@ -8,6 +8,7 @@
 	import { isVideoAsset } from '$lib/constants/asset-type';
 	import { decodeBase64 } from '$lib/utils';
 	import { thumbHashToDataURL } from 'thumbhash';
+	import { transparentPictures } from '$lib/picture-alpha';
 	import AssetInfo from '$lib/components/elements/asset-info.svelte';
 	import ImageOverlay from '$lib/components/elements/imageoverlay/image-overlay.svelte';
 
@@ -80,6 +81,38 @@
 			}
 		};
 	});
+
+	// Once the picture covers the whole slide, drawing the background under it is wasted work
+	let slideWidth = $state(0);
+	let slideHeight = $state(0);
+	let boxWidth = $state(0);
+	let boxHeight = $state(0);
+	let pictureRatio = $state(0);
+	// The background shows through a transparent picture, so it has to stay whole
+	const pictureOpaque = $derived(!transparentPictures.has(asset[0]));
+	// The size at which the picture is drawn, once it is known
+	const pictureSize = $derived.by(() => {
+		if (!pictureRatio || !boxWidth || !boxHeight) return { width: 0, height: 0 };
+		if (imageFill) return { width: boxWidth, height: boxHeight };
+		// Without imageFill the picture can be smaller than its box
+		return {
+			width: Math.min(boxWidth, boxHeight * pictureRatio),
+			height: Math.min(boxHeight, boxWidth / pictureRatio)
+		};
+	});
+	// What the picture leaves free of the slide on each side
+	const backgroundGap = $derived.by(() => {
+		const known = pictureOpaque && pictureSize.width > 0 && slideWidth > 0 && slideHeight > 0;
+		const free = (slide: number, picture: number) =>
+			known && slide - picture >= 1 ? (slide - picture) / 2 : 0;
+		return {
+			known,
+			x: free(slideWidth, pictureSize.width),
+			y: free(slideHeight, pictureSize.height),
+			...pictureSize
+		};
+	});
+	const pictureCoversSlide = $derived(backgroundGap.known && !backgroundGap.x && !backgroundGap.y);
 
 	let hasPerson = $derived((asset[1].people?.filter((x) => x.name).length ?? 0) > 0);
 	let zoomIn = $derived(zoomEffect());
@@ -204,7 +237,11 @@
 	<ImageOverlay asset={asset[1]} albums={asset[3]} />
 {/if}
 
-<div class="immichframe_image relative place-self-center overflow-hidden">
+<div
+	class="immichframe_image relative place-self-center overflow-hidden"
+	bind:clientWidth={boxWidth}
+	bind:clientHeight={boxHeight}
+>
 	<!-- Container with zoom-effect -->
 	<div
 		class="relative w-full h-full {enableZoom ? 'zoom' : ''} {enablePan ? 'pan' : ''}"
@@ -264,6 +301,9 @@
 					console.error('Video failed to load:', asset[0]);
 					onAssetError();
 				}}
+				onloadeddata={({ currentTarget: { videoWidth, videoHeight } }) => {
+					pictureRatio = videoWidth / videoHeight;
+				}}
 				onwaiting={onVideoWaiting}
 				onplaying={onVideoPlaying}
 			></video>
@@ -274,6 +314,10 @@
 					: 'max-h-screen h-dvh-safe max-w-full object-contain'} w-full h-full"
 				src={asset[0]}
 				alt="data"
+				onload={(e) => {
+					const picture = e.currentTarget as HTMLImageElement;
+					pictureRatio = picture.naturalWidth / picture.naturalHeight;
+				}}
 				onerror={() => {
 					console.error('Image failed to load:', asset[0]);
 					onAssetError();
@@ -293,7 +337,16 @@
 	{showAlbumName}
 	{split}
 />
-<img class="absolute flex w-full h-full z-[-1]" src={thumbhashUrl} alt="data" />
+{#if thumbhashUrl}
+	<img
+		class="absolute flex w-full h-full z-[-1]"
+		class:invisible={pictureCoversSlide}
+		src={thumbhashUrl}
+		alt="data"
+		bind:clientWidth={slideWidth}
+		bind:clientHeight={slideHeight}
+	/>
+{/if}
 
 <style>
 	.zoom {
