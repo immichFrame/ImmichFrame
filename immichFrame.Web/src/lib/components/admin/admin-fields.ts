@@ -51,6 +51,20 @@ export const generalSections: SectionDef[] = [
 			},
 			{ key: 'imageZoom', label: 'Image zoom', type: 'checkbox' },
 			{ key: 'imagePan', label: 'Image pan', type: 'checkbox' },
+			{
+				key: 'animationMaxFps',
+				label: 'Zoom/pan frame rate limit',
+				type: 'number',
+				min: 5,
+				max: 30,
+				help: 'Lower values mean larger steps and less work for slow devices.'
+			},
+			{
+				key: 'zoomSteps',
+				label: 'Zoom/pan stepped by the browser',
+				type: 'checkbox',
+				help: 'Instead of a timer in the page. Which is cheaper depends on the device.'
+			},
 			{ key: 'imageFill', label: 'Image fill', type: 'checkbox' },
 			{ key: 'playAudio', label: 'Play audio (videos)', type: 'checkbox' },
 			{ key: 'showProgressBar', label: 'Show progress bar', type: 'checkbox' },

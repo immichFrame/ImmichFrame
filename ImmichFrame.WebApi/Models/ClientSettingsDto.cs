@@ -28,6 +28,8 @@ public class ClientSettingsDto(IClientSettings settings) : IClientSettings
     public string? WeatherIconUrl => settings.WeatherIconUrl;
     public bool ImageZoom => settings.ImageZoom;
     public bool ImagePan => settings.ImagePan;
+    public int AnimationMaxFps => settings.AnimationMaxFps;
+    public bool ZoomSteps => settings.ZoomSteps;
     public bool ImageFill => settings.ImageFill;
     public bool PlayAudio => settings.PlayAudio;
     public string Layout => settings.Layout;

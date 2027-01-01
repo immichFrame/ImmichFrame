@@ -26,6 +26,8 @@ namespace ImmichFrame.Core.Interfaces
         public string? WeatherIconUrl { get; }
         public bool ImageZoom { get; }
         public bool ImagePan { get; }
+        public int AnimationMaxFps { get; }
+        public bool ZoomSteps { get; }
         public bool ImageFill { get; }
         public bool PlayAudio { get; }
         public string Layout { get; }

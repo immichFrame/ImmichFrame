@@ -6,6 +6,14 @@ import { get } from 'svelte/store';
 
 const MAX_FPS = 30;
 const MIN_FPS = 5;
+// Above this, the animation would need steps of more than two pixels at MAX_FPS
+const NATIVE_FPS = MAX_FPS * 2;
+
+/** The limit from the settings. A lower one trades larger steps for less work on slow devices. */
+const getMaxFps = () => {
+	const limit = Math.round(Number(get(configStore).animationMaxFps));
+	return limit > 0 ? Math.min(MAX_FPS, Math.max(MIN_FPS, limit)) : MAX_FPS;
+};
 
 /**
  * Frame rate at which the zoom and pan move the edge of the picture by about one pixel per frame.
@@ -21,7 +29,8 @@ const getSmoothFps = (seconds: number) => {
 };
 
 /** The frame rate for a slide of the given length. The same for all its animations, to share redraws. */
-export const getSlowAnimationFps = (seconds: number) => Math.min(MAX_FPS, getSmoothFps(seconds));
+export const getSlowAnimationFps = (seconds: number) =>
+	Math.min(getMaxFps(), getSmoothFps(seconds));
 
 type Loop = Set<() => boolean>;
 const loops = new Map<number, Loop>();
@@ -65,15 +74,38 @@ export const startFrameLoop = (fps: number, onFrame: () => boolean) => {
 };
 
 /**
+ * Lets the browser move the animation in steps at the given rate: it keeps running the animation
+ * and holds each position for one step. The easing of the keyframes still applies, to the stepped
+ * progress. Length and delay are rounded to whole steps and the start is put on the clock of the
+ * frame loop, so that everything that steps at this rate shares its redraws.
+ */
+const stepInBrowser = (animation: Animation, fps: number) => {
+	const effect = animation.effect;
+	if (!effect?.updateTiming) return false;
+	const step = 1000 / fps;
+	const timing = effect.getComputedTiming();
+	const steps = Math.max(1, Math.round(Number(timing.duration ?? 0) / step));
+	effect.updateTiming({
+		duration: steps * step,
+		delay: Math.round((timing.delay ?? 0) / step) * step,
+		easing: `steps(${steps}, end)`
+	});
+	const start = Number(animation.startTime ?? document.timeline.currentTime ?? 0);
+	animation.startTime = Math.ceil(start / step) * step;
+	return true;
+};
+
+/**
  * Plays the zoom/pan of a slide at the lower frame rate, keeping its duration and easing. Where even
  * MAX_FPS would move the picture by more than two pixels per frame (very short intervals, or short
  * ones on a 4K screen) the browser keeps playing it as is.
  */
 export const limitSlideFps = (element: Element, seconds: number) => {
-	if (getSmoothFps(seconds) > MAX_FPS * 2) return;
+	if (getSmoothFps(seconds) > NATIVE_FPS) return;
 	const fps = getSlowAnimationFps(seconds);
 	// Browsers without getAnimations() keep playing the CSS animation as is.
 	for (const animation of element.getAnimations?.() ?? []) {
+		if (get(configStore).zoomSteps && stepInBrowser(animation, fps)) continue;
 		const end = Number(animation.effect?.getComputedTiming().endTime ?? 0);
 		const startedAt = performance.now() - Number(animation.currentTime ?? 0);
 		animation.pause();

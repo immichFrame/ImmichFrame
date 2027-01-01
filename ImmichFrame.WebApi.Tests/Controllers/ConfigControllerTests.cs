@@ -47,6 +47,8 @@ namespace ImmichFrame.WebApi.Tests.Controllers
                 WeatherIconUrl = "https://example.com/{IconId}.png",
                 ImageZoom = false,
                 ImagePan = true,
+                AnimationMaxFps = 12,
+                ZoomSteps = true,
                 ImageFill = true,
                 PlayAudio = true,
                 Layout = "single",

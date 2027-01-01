@@ -31,6 +31,8 @@ General:
   WeatherIconUrl: 'https://openweathermap.org/img/wn/{IconId}.png'
   ImageZoom: true
   ImagePan: false
+  AnimationMaxFps: 30
+  ZoomSteps: false
   ImageFill: false
   PlayAudio: false
   Layout: splitview

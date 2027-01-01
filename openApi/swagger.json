@@ -1149,6 +1149,13 @@
           "imagePan": {
             "type": "boolean"
           },
+          "animationMaxFps": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "zoomSteps": {
+            "type": "boolean"
+          },
           "imageFill": {
             "type": "boolean"
           },
@@ -1333,6 +1340,13 @@
             "type": "boolean"
           },
           "imagePan": {
+            "type": "boolean"
+          },
+          "animationMaxFps": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "zoomSteps": {
             "type": "boolean"
           },
           "imageFill": {

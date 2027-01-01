@@ -33,6 +33,8 @@ General:
   WeatherIconUrl: WeatherIconUrl_TEST
   ImageZoom: true
   ImagePan: true
+  AnimationMaxFps: 7
+  ZoomSteps: true
   ImageFill: true
   PlayAudio: true
   Layout: Layout_TEST
