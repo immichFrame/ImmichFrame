@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { getZoomRange, limitSlideFps } from '$lib/frame-rate';
+	import { getPanRange, getZoomRange, limitSlideFps } from '$lib/frame-rate';
 	import { untrack } from 'svelte';
 	import {
 		type AlbumResponseDto,
@@ -156,11 +156,15 @@
 	}
 
 	const zoomRange = getZoomRange();
+	const panRange = getPanRange();
+	// The pan goes from half of its distance on one side to half on the other
+	const panFrom = `${(panRange.pan * 50).toFixed(2)}%`;
+	const panTo = `-${(panRange.pan * 50).toFixed(2)}%`;
 
 	function getScaleValues() {
 		if (imageZoom && imagePan) {
 			// When both zoom and pan are enabled make sure we have minimum zoom to cover pan offset
-			const minScale = 1.15;
+			const minScale = panRange.scaleWithZoom;
 			const maxScale = minScale + zoomRange.zoomWithPan;
 			return {
 				startScale: zoomIn ? minScale : maxScale,
@@ -174,7 +178,7 @@
 			};
 		} else {
 			// No zoom but pan give pan slight scale to avoid edges
-			const panScale = imagePan ? 1.1 : 1;
+			const panScale = imagePan ? panRange.scale : 1;
 			return {
 				startScale: panScale,
 				endScale: panScale
@@ -221,10 +225,10 @@
 			--originY: {hasPerson && !isVideo ? getFaceMetric(0, 'centerY') + '%' : 'center'};
 			--start-scale: {scaleValues.startScale};
 			--end-scale: {scaleValues.endScale};
-			--pan-start-x: {panDirection === 'left' ? '5%' : panDirection === 'right' ? '-5%' : '0'};
-			--pan-end-x: {panDirection === 'left' ? '-5%' : panDirection === 'right' ? '5%' : '0'};
-			--pan-start-y: {panDirection === 'up' ? '5%' : panDirection === 'down' ? '-5%' : '0'};
-			--pan-end-y: {panDirection === 'up' ? '-5%' : panDirection === 'down' ? '5%' : '0'};"
+			--pan-start-x: {panDirection === 'left' ? panFrom : panDirection === 'right' ? panTo : '0'};
+			--pan-end-x: {panDirection === 'left' ? panTo : panDirection === 'right' ? panFrom : '0'};
+			--pan-start-y: {panDirection === 'up' ? panFrom : panDirection === 'down' ? panTo : '0'};
+			--pan-end-y: {panDirection === 'up' ? panTo : panDirection === 'down' ? panFrom : '0'};"
 	>
 		{#if debug}
 			{#each asset[2]?.map((x) => x.person?.name) ?? [] as _, i}

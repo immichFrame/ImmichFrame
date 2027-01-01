@@ -48,6 +48,7 @@ namespace ImmichFrame.WebApi.Tests.Controllers
                 ImageZoom = false,
                 ImagePan = true,
                 ZoomPercent = 20,
+                PanPercent = 6,
                 AnimationMaxFps = 12,
                 ZoomSteps = true,
                 ImageFill = true,

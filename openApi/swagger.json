@@ -1153,6 +1153,10 @@
             "type": "integer",
             "format": "int32"
           },
+          "panPercent": {
+            "type": "integer",
+            "format": "int32"
+          },
           "animationMaxFps": {
             "type": "integer",
             "format": "int32"
@@ -1347,6 +1351,10 @@
             "type": "boolean"
           },
           "zoomPercent": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "panPercent": {
             "type": "integer",
             "format": "int32"
           },

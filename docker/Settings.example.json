@@ -34,6 +34,7 @@
     "ImageZoom": true,
     "ImagePan": false,
     "ZoomPercent": 30,
+    "PanPercent": 10,
     "AnimationMaxFps": 30,
     "ZoomSteps": false,
     "ImageFill": false,

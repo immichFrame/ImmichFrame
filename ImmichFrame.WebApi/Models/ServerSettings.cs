@@ -61,6 +61,7 @@ public class GeneralSettings : IGeneralSettings
     public bool ImageZoom { get; set; } = true;
     public bool ImagePan { get; set; } = false;
     public int ZoomPercent { get; set; } = 30;
+    public int PanPercent { get; set; } = 10;
     public int AnimationMaxFps { get; set; } = 30;
     public bool ZoomSteps { get; set; } = false;
     public bool ImageFill { get; set; } = false;

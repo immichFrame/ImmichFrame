@@ -55,6 +55,7 @@ export type GeneralSettings = {
     imageZoom?: boolean;
     imagePan?: boolean;
     zoomPercent?: number;
+    panPercent?: number;
     animationMaxFps?: number;
     zoomSteps?: boolean;
     imageFill?: boolean;
@@ -193,6 +194,7 @@ export type ClientSettingsDto = {
     imageZoom?: boolean;
     imagePan?: boolean;
     zoomPercent?: number;
+    panPercent?: number;
     animationMaxFps?: number;
     zoomSteps?: boolean;
     imageFill?: boolean;

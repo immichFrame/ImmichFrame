@@ -10,6 +10,7 @@ const MIN_FPS = 5;
 const NATIVE_FPS = MAX_FPS * 2;
 
 const DEFAULT_ZOOM_PERCENT = 30;
+const DEFAULT_PAN_PERCENT = 10;
 
 /**
  * How much the picture grows, as a part of its size: on its own, and together with the pan, where
@@ -19,6 +20,17 @@ export const getZoomRange = () => {
 	const setting = Math.round(Number(get(configStore).zoomPercent));
 	const percent = setting > 0 ? Math.min(50, Math.max(5, setting)) : DEFAULT_ZOOM_PERCENT;
 	return { zoom: percent / 100, zoomWithPan: ((percent / 100) * 2) / 3 };
+};
+
+/**
+ * How far the pan moves the picture, as a part of its size, and the scale that keeps the edges of
+ * the picture out of view meanwhile: on its own, and as the smallest scale of a zoom with pan.
+ */
+export const getPanRange = () => {
+	const setting = Math.round(Number(get(configStore).panPercent));
+	const percent = setting > 0 ? Math.min(20, Math.max(2, setting)) : DEFAULT_PAN_PERCENT;
+	const pan = percent / 100;
+	return { pan, scale: 1 + pan, scaleWithZoom: 1 + pan * 1.5 };
 };
 
 /** The limit from the settings. A lower one trades larger steps for less work on slow devices. */
@@ -34,8 +46,10 @@ const getMaxFps = () => {
 const getSmoothFps = (seconds: number) => {
 	const { imageZoom, imagePan } = get(configStore);
 	const { zoom, zoomWithPan } = getZoomRange();
-	// Part of the screen that the edge travels: half of the zoom, plus the 10% pan
-	const travel = imageZoom && imagePan ? zoomWithPan / 2 + 0.1 : imageZoom ? zoom / 2 : 0.15;
+	const { pan } = getPanRange();
+	// Part of the screen that the edge travels: half of the zoom, plus the pan. (A pan alone is
+	// given one and a half times its travel, the rate it had before its range became a setting.)
+	const travel = imageZoom && imagePan ? zoomWithPan / 2 + pan : imageZoom ? zoom / 2 : pan * 1.5;
 	const screenPx = Math.max(window.innerWidth, window.innerHeight) * window.devicePixelRatio;
 	// ease-out and ease-in-out reach 1.72x the average speed
 	return Math.max(MIN_FPS, Math.ceil((screenPx * travel * 1.72) / seconds));

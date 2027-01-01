@@ -27,6 +27,7 @@ namespace ImmichFrame.Core.Interfaces
         public bool ImageZoom { get; }
         public bool ImagePan { get; }
         public int ZoomPercent { get; }
+        public int PanPercent { get; }
         public int AnimationMaxFps { get; }
         public bool ZoomSteps { get; }
         public bool ImageFill { get; }

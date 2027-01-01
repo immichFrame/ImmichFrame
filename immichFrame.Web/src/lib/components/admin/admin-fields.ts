@@ -60,6 +60,14 @@ export const generalSections: SectionDef[] = [
 				help: 'A smaller zoom needs fewer frames, so less work for slow devices.'
 			},
 			{
+				key: 'panPercent',
+				label: 'Pan distance (%)',
+				type: 'number',
+				min: 2,
+				max: 20,
+				help: 'A shorter pan needs fewer frames, so less work for slow devices.'
+			},
+			{
 				key: 'animationMaxFps',
 				label: 'Zoom/pan frame rate limit',
 				type: 'number',
