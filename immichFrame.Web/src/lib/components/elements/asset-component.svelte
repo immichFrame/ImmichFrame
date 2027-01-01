@@ -151,7 +151,7 @@
 					<!-- The line between the pictures. As a border of the two halves it made the browser
 					     draw a layer as large as the screen on every step of the zoom. -->
 					<div
-						class="absolute inset-y-0 left-[calc(50%-2px)] w-1 bg-frame-primary pointer-events-none will-change-transform"
+						class="absolute inset-y-0 left-[calc(50%-2px)] w-[4px] bg-frame-primary pointer-events-none will-change-transform"
 					></div>
 				</div>
 			{:else}
