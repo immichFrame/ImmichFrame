@@ -54,6 +54,7 @@ export type GeneralSettings = {
     weatherIconUrl?: string | null;
     imageZoom?: boolean;
     imagePan?: boolean;
+    zoomPercent?: number;
     animationMaxFps?: number;
     zoomSteps?: boolean;
     imageFill?: boolean;
@@ -191,6 +192,7 @@ export type ClientSettingsDto = {
     weatherIconUrl?: string | null;
     imageZoom?: boolean;
     imagePan?: boolean;
+    zoomPercent?: number;
     animationMaxFps?: number;
     zoomSteps?: boolean;
     imageFill?: boolean;

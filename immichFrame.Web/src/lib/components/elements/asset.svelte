@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { limitSlideFps } from '$lib/frame-rate';
+	import { getZoomRange, limitSlideFps } from '$lib/frame-rate';
 	import { untrack } from 'svelte';
 	import {
 		type AlbumResponseDto,
@@ -155,11 +155,13 @@
 		return directions[Math.floor(Math.random() * directions.length)];
 	}
 
+	const zoomRange = getZoomRange();
+
 	function getScaleValues() {
 		if (imageZoom && imagePan) {
 			// When both zoom and pan are enabled make sure we have minimum zoom to cover pan offset
 			const minScale = 1.15;
-			const maxScale = 1.35;
+			const maxScale = minScale + zoomRange.zoomWithPan;
 			return {
 				startScale: zoomIn ? minScale : maxScale,
 				endScale: zoomIn ? maxScale : minScale
@@ -167,8 +169,8 @@
 		} else if (imageZoom) {
 			// Original zoom behavior when only zoom is enabled
 			return {
-				startScale: zoomIn ? 1 : 1.3,
-				endScale: zoomIn ? 1.3 : 1
+				startScale: zoomIn ? 1 : 1 + zoomRange.zoom,
+				endScale: zoomIn ? 1 + zoomRange.zoom : 1
 			};
 		} else {
 			// No zoom but pan give pan slight scale to avoid edges

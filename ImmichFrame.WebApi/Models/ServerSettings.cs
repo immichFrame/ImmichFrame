@@ -60,6 +60,7 @@ public class GeneralSettings : IGeneralSettings
     public string? WeatherIconUrl { get; set; } = "https://openweathermap.org/img/wn/{IconId}.png";
     public bool ImageZoom { get; set; } = true;
     public bool ImagePan { get; set; } = false;
+    public int ZoomPercent { get; set; } = 30;
     public int AnimationMaxFps { get; set; } = 30;
     public bool ZoomSteps { get; set; } = false;
     public bool ImageFill { get; set; } = false;

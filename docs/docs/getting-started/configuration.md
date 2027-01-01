@@ -147,6 +147,9 @@ General:
   ImageZoom: true # boolean
   # Pans an image in a random direction and gives it a touch of life.
   ImagePan: false # boolean
+  # How far the zoom goes, in percent of the picture size, 5 to 50. A smaller zoom needs fewer
+  # frames: it is drawn in steps of about one pixel, so half the zoom is half the work.
+  ZoomPercent: 30 # int
   # Highest frame rate of the zoom and pan, 5 to 30. They are already drawn no more often than needed
   # for steps of about one pixel; a lower limit gives larger steps and less work for slow devices.
   AnimationMaxFps: 30 # int

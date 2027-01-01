@@ -9,6 +9,18 @@ const MIN_FPS = 5;
 // Above this, the animation would need steps of more than two pixels at MAX_FPS
 const NATIVE_FPS = MAX_FPS * 2;
 
+const DEFAULT_ZOOM_PERCENT = 30;
+
+/**
+ * How much the picture grows, as a part of its size: on its own, and together with the pan, where
+ * the zoom is two thirds of that (and starts above 1 to cover the pan).
+ */
+export const getZoomRange = () => {
+	const setting = Math.round(Number(get(configStore).zoomPercent));
+	const percent = setting > 0 ? Math.min(50, Math.max(5, setting)) : DEFAULT_ZOOM_PERCENT;
+	return { zoom: percent / 100, zoomWithPan: ((percent / 100) * 2) / 3 };
+};
+
 /** The limit from the settings. A lower one trades larger steps for less work on slow devices. */
 const getMaxFps = () => {
 	const limit = Math.round(Number(get(configStore).animationMaxFps));
@@ -21,8 +33,9 @@ const getMaxFps = () => {
  */
 const getSmoothFps = (seconds: number) => {
 	const { imageZoom, imagePan } = get(configStore);
-	// Part of the screen that the edge travels: half of the 30% zoom, or of the 20% zoom plus 10% pan
-	const travel = imageZoom && imagePan ? 0.2 : 0.15;
+	const { zoom, zoomWithPan } = getZoomRange();
+	// Part of the screen that the edge travels: half of the zoom, plus the 10% pan
+	const travel = imageZoom && imagePan ? zoomWithPan / 2 + 0.1 : imageZoom ? zoom / 2 : 0.15;
 	const screenPx = Math.max(window.innerWidth, window.innerHeight) * window.devicePixelRatio;
 	// ease-out and ease-in-out reach 1.72x the average speed
 	return Math.max(MIN_FPS, Math.ceil((screenPx * travel * 1.72) / seconds));

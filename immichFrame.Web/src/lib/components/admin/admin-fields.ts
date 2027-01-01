@@ -52,6 +52,14 @@ export const generalSections: SectionDef[] = [
 			{ key: 'imageZoom', label: 'Image zoom', type: 'checkbox' },
 			{ key: 'imagePan', label: 'Image pan', type: 'checkbox' },
 			{
+				key: 'zoomPercent',
+				label: 'Zoom amount (%)',
+				type: 'number',
+				min: 5,
+				max: 50,
+				help: 'A smaller zoom needs fewer frames, so less work for slow devices.'
+			},
+			{
 				key: 'animationMaxFps',
 				label: 'Zoom/pan frame rate limit',
 				type: 'number',

@@ -43,6 +43,7 @@ public class LiveGeneralSettings(ISettingsProvider _provider) : IGeneralSettings
     public string? WeatherIconUrl => Current.WeatherIconUrl;
     public bool ImageZoom => Current.ImageZoom;
     public bool ImagePan => Current.ImagePan;
+    public int ZoomPercent => Current.ZoomPercent;
     public int AnimationMaxFps => Current.AnimationMaxFps;
     public bool ZoomSteps => Current.ZoomSteps;
     public bool ImageFill => Current.ImageFill;
