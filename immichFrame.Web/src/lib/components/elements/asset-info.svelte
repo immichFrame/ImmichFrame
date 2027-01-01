@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { type AlbumResponseDto, type AssetResponseDto } from '$lib/immichFrameApi';
 	import { format } from 'date-fns';
+	import { TZDate } from '@date-fns/tz';
 	import * as locale from 'date-fns/locale';
 	import { configStore } from '$lib/stores/config.store';
 	import Icon from './icon.svelte';
@@ -46,17 +47,32 @@
 
 		return Array.from(locationParts).join(', ');
 	}
-	let assetDate = $derived(asset.exifInfo?.dateTimeOriginal);
+	function parseExifTimeZone(timeZone: string) {
+		try {
+			Intl.DateTimeFormat(undefined, { timeZone });
+			return timeZone;
+		} catch {
+			const match = timeZone.match(/^UTC([+-])(\d{1,2})(:\d{2})?$/i);
+			if (match) {
+				const [, sign, hours, minutes = ''] = match;
+				const paddedHours = hours.padStart(2, '0');
+				return `${sign}${paddedHours}${minutes}`;
+			}
+		}
+	}
 	let desc = $derived(asset.exifInfo?.description ?? '');
-	let time = $derived(assetDate ? new Date(assetDate) : null);
+	let timeZone = $derived(asset.exifInfo?.timeZone && parseExifTimeZone(asset.exifInfo.timeZone));
+	let time = $derived(
+		asset.exifInfo?.dateTimeOriginal && timeZone
+			? new TZDate(asset.exifInfo.dateTimeOriginal, timeZone)
+			: new TZDate(asset.localDateTime, 'UTC')
+	);
 	const selectedLocale = $configStore.language;
 
 	const localeToUse =
 		(selectedLocale && locale[selectedLocale as keyof typeof locale]) || locale.enUS;
 	let formattedDate = $derived(
-		time
-			? format(time, $configStore.photoDateFormat ?? 'dd.MM.yyyy', { locale: localeToUse })
-			: null
+		format(time, $configStore.photoDateFormat ?? 'dd.MM.yyyy', { locale: localeToUse })
 	);
 	let location = $derived(
 		formatLocation(
@@ -93,7 +109,11 @@
 		{#if showAlbumName && albums && albums.length > 0}
 			<p id="imagealbums" class="info-item">
 				<Icon path={mdiImageAlbum} />
-				<span class="info-text" class:short-text={split}>{albums.map((x) => x.albumName).join(', ')}</span>
+				<span class="info-text" class:short-text={split}>
+					{#each albums as album (album.id)}
+						<span class="album" data-album={album.albumName}>{album.albumName}</span>
+					{/each}
+				</span>
 			</p>
 		{/if}
 		{#if showPeopleDesc && availablePeople && availablePeople.length > 0}
@@ -132,5 +152,8 @@
 	}
 	.short-text {
 		max-width: 22vw;
+	}
+	.album:not(:first-child)::before {
+		content: ', ';
 	}
 </style>

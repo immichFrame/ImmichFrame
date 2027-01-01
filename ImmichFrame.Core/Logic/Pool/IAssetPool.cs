@@ -1,4 +1,4 @@
-using ImmichFrame.Core.Api;
+using ImmichFrame.Core.Models;
 
 namespace ImmichFrame.Core.Logic.Pool;
 

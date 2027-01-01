@@ -1,10 +1,12 @@
-using ImmichFrame.Core.Api;
 using ImmichFrame.Core.Helpers;
+using ImmichFrame.Core.Immich;
+using ImmichFrame.Core.Immich.Client.Models;
 using ImmichFrame.Core.Interfaces;
+using AssetResponseDto = ImmichFrame.Core.Models.AssetResponseDto;
 
 namespace ImmichFrame.Core.Logic.Pool;
 
-public class AccountSearchPool(IApiCache apiCache, ImmichApi immichApi, IAccountSettings accountSettings) : IAssetPool
+public class AccountSearchPool(IApiCache apiCache, IImmichApi immichApi, IAccountSettings accountSettings) : IAssetPool
 {
     public async Task<long> GetAssetCount(CancellationToken ct = default)
     {
@@ -15,14 +17,8 @@ public class AccountSearchPool(IApiCache apiCache, ImmichApi immichApi, IAccount
         }
 
         var filter = SearchFilters.ForAccount(accountSettings, tagIds);
-        return await apiCache.GetOrAddAsync("stats", async () =>
-        {
-            var stats = await immichApi.SearchAssetStatisticsAsync(new StatisticsSearchDto
-            {
-                Filter = filter
-            }, ct);
-            return stats.Total;
-        });
+        return await apiCache.GetOrAddAsync("stats", () =>
+            immichApi.CountAssetsAsync(new StatisticsSearchDto { Filter = filter }, ct));
     }
 
     public async Task<IEnumerable<AssetResponseDto>> GetAssets(int requested, CancellationToken ct = default)

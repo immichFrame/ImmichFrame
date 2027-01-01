@@ -1,5 +1,6 @@
 .PHONY: docs
 .PHONY: immichFrame.Web
+.PHONY: immich-spec
 
 dev:
 	dotnet run --project ./ImmichFrame.WebApi
@@ -16,6 +17,12 @@ docs:
 api:
 	curl http://localhost:5217/swagger/v1/swagger.json -o ./openApi/swagger.json
 	npm --prefix immichFrame.Web run api
+
+# Immich OpenAPI spec. Bump IMMICH_VERSION and run `make immich-spec`; the build regenerates the client.
+IMMICH_VERSION ?= v4.0.0
+
+immich-spec:
+	curl -fsSL https://raw.githubusercontent.com/immich-app/immich/$(IMMICH_VERSION)/open-api/immich-openapi-specs.json -o ./ImmichFrame.Core/OpenAPIs/immich-openapi-specs.json
 
 
 docker-build-prod:

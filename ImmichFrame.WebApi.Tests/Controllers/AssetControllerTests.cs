@@ -1,16 +1,21 @@
 using System;
+using System.Linq.Expressions;
 using System.Net;
+using System.Net.Http.Headers;
+using System.Text;
+using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
 using Moq.Protected;
-using ImmichFrame.Core.Api;
 using ImmichFrame.WebApi.Models;
+using Microsoft.Kiota.Abstractions;
+using Microsoft.Kiota.Abstractions.Serialization;
 using ImmichFrame.WebApi.Tests.Mocks;
 using ImmichFrame.Core.Interfaces; // Added this back
-using System.Text.Json;
 using NUnit.Framework;
+using Api = ImmichFrame.Core.Immich.Client.Models;
 
 namespace ImmichFrame.WebApi.Tests.Controllers
 {
@@ -97,47 +102,18 @@ namespace ImmichFrame.WebApi.Tests.Controllers
             var expectedAssetId = Guid.NewGuid();
 
             // Account selection asks for the match count before the random pick.
-            var statsJson = JsonSerializer.Serialize(new SearchStatisticsResponseDto { Total = 1 });
-            _mockHttpMessageHandler.Protected()
-                .Setup<Task<HttpResponseMessage>>(
-                    "SendAsync",
-                    ItExpr.Is<HttpRequestMessage>(req => req.RequestUri!.ToString().Contains("/search/statistics")),
-                    ItExpr.IsAny<CancellationToken>()
-                )
-                .ReturnsAsync(() => new HttpResponseMessage
-                {
-                    StatusCode = HttpStatusCode.OK,
-                    Content = new StringContent(statsJson)
-                });
+            RespondJson("/search/statistics", await ImmichJson(new Api.SearchStatisticsResponseDto { Total = 1 }));
 
-            // Build the mock response from the generated DTOs so the test fails at
+            // Build the mock response from the generated Immich models so the test fails at
             // compile time (not at runtime) if the OpenAPI schema changes.
-            var randomJson = JsonSerializer.Serialize(new[] { BuildAssetResponse(expectedAssetId) });
-            _mockHttpMessageHandler.Protected()
-                .Setup<Task<HttpResponseMessage>>(
-                    "SendAsync",
-                    ItExpr.Is<HttpRequestMessage>(req => req.RequestUri!.ToString().Contains("/search/random")),
-                    ItExpr.IsAny<CancellationToken>()
-                )
-                .ReturnsAsync(() => new HttpResponseMessage
-                {
-                    StatusCode = HttpStatusCode.OK,
-                    Content = new StringContent(randomJson)
-                });
+            RespondJson("/search/random", await ImmichJson(new[] { BuildAssetResponse(expectedAssetId) }));
 
-            // Setup for ViewAssetAsync (thumbnail)
             var mockImageData = new byte[] { 0xFF, 0xD8, 0xFF, 0xE0 }; // Minimal JPEG
-            _mockHttpMessageHandler.Protected()
-                .Setup<Task<HttpResponseMessage>>(
-                    "SendAsync",
-                    ItExpr.Is<HttpRequestMessage>(req => req.RequestUri!.ToString().Contains("/thumbnail")),
-                    ItExpr.IsAny<CancellationToken>()
-                )
-                .ReturnsAsync(() => new HttpResponseMessage
-                {
-                    StatusCode = HttpStatusCode.OK,
-                    Content = new ByteArrayContent(mockImageData)
-                });
+            Respond(req => req.RequestUri!.ToString().Contains("/thumbnail"), () => new HttpResponseMessage
+            {
+                StatusCode = HttpStatusCode.OK,
+                Content = new ByteArrayContent(mockImageData)
+            });
 
             var client = _factory.CreateClient();
 
@@ -147,8 +123,6 @@ namespace ImmichFrame.WebApi.Tests.Controllers
             // Assert
             response.EnsureSuccessStatusCode();
             var content = await response.Content.ReadAsStringAsync();
-            // For now, we'll just check if the response is not empty.
-            // A more robust check would be to deserialize the response and check the asset ID.
             Assert.That(content, Is.Not.Empty);
 
             // The preview is requested with Immich's edits (crop, rotation) applied (#680).
@@ -162,16 +136,193 @@ namespace ImmichFrame.WebApi.Tests.Controllers
                 ItExpr.IsAny<CancellationToken>());
         }
 
-        // Builds a valid AssetResponseDto from the generated client types. Only the
-        // fields required by the schema are set; pass type/duration to reuse this for
-        // video assets. Changes to the OpenAPI schema surface here as compile errors.
-        private static AssetResponseDto BuildAssetResponse(
+        [Test]
+        public async Task GetAssets_ReturnsImmichFrameContract()
+        {
+            var assetId = Guid.NewGuid();
+            var personId = Guid.NewGuid();
+            var asset = BuildAssetResponse(assetId);
+            asset.People = [new Api.PersonResponseDto { Id = personId, Name = "Alex", BirthDate = new Date(1990, 5, 17) }];
+            asset.ExifInfo = new Api.ExifResponseDto { City = "Bern", FNumber = 1.8, ExifImageWidth = 4000, ExifImageHeight = 3000 };
+            RespondJson("/search/statistics", await ImmichJson(new Api.SearchStatisticsResponseDto { Total = 1 }));
+            RespondJson("/search/random", await ImmichJson(new[] { asset }));
+
+            var client = _factory.CreateClient();
+
+            var json = JsonNode.Parse(await client.GetStringAsync("/api/Asset"))!.AsArray();
+
+            var first = json.Single()!;
+            Assert.Multiple(() =>
+            {
+                Assert.That((string?)first["id"], Is.EqualTo(assetId.ToString()));
+                Assert.That((string?)first["type"], Is.EqualTo("image"));
+                Assert.That((string?)first["immichServerUrl"], Is.EqualTo("http://mock-immich-server.com"));
+                Assert.That((string?)first["people"]![0]!["name"], Is.EqualTo("Alex"));
+                Assert.That((string?)first["people"]![0]!["birthDate"], Is.EqualTo("1990-05-17"));
+                Assert.That((string?)first["exifInfo"]!["city"], Is.EqualTo("Bern"));
+                Assert.That((double?)first["exifInfo"]!["fNumber"], Is.EqualTo(1.8));
+                Assert.That(first["thumbhashImage"], Is.Null);
+            });
+        }
+
+        [Test]
+        public async Task GetAssetFaces_ReturnsPersonOfEachFace()
+        {
+            // Immich v4 declares face.person as "PersonResponseDto or null" (OpenAPI 3.1 anyOf).
+            var assetId = Guid.NewGuid();
+            var faces = new[]
+            {
+                new Api.AssetFaceResponseDto
+                {
+                    Id = Guid.NewGuid(), BoundingBoxX1 = 10, BoundingBoxX2 = 20, BoundingBoxY1 = 30, BoundingBoxY2 = 40,
+                    ImageWidth = 100, ImageHeight = 200,
+                    Person = new Api.PersonResponseDto { Id = Guid.NewGuid(), Name = "Alex" }
+                },
+                new Api.AssetFaceResponseDto { Id = Guid.NewGuid(), ImageWidth = 100, ImageHeight = 200 }
+            };
+            RespondJson("/faces", await ImmichJson(faces));
+            await KnowAsset(assetId);
+
+            var client = _factory.CreateClient();
+
+            var json = JsonNode.Parse(await client.GetStringAsync($"/api/Asset/{assetId}/AssetFaces"))!.AsArray();
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(json, Has.Count.EqualTo(2));
+                Assert.That((string?)json[0]!["person"]!["name"], Is.EqualTo("Alex"));
+                Assert.That((int?)json[0]!["boundingBoxX2"], Is.EqualTo(20));
+                Assert.That((int?)json[0]!["imageHeight"], Is.EqualTo(200));
+                Assert.That(json[1]!["person"], Is.Null);
+            });
+            _mockHttpMessageHandler.Protected().Verify(
+                "SendAsync",
+                Times.Once(),
+                ItExpr.Is<HttpRequestMessage>(req =>
+                    req.RequestUri!.AbsolutePath == "/api/faces" &&
+                    req.RequestUri.Query == $"?id={assetId}"),
+                ItExpr.IsAny<CancellationToken>());
+        }
+
+        [Test]
+        public async Task GetAsset_VideoAsset_ReturnsVideoStream()
+        {
+            var videoAssetId = Guid.NewGuid();
+            RespondJson($"/assets/{videoAssetId}", await ImmichJson(BuildAssetResponse(videoAssetId, Api.AssetTypeEnum.VIDEO, 5000)),
+                exactPath: true);
+
+            var videoBytes = new byte[] { 0x00, 0x00, 0x00, 0x20 };
+            Respond(req => req.RequestUri!.AbsolutePath.EndsWith($"/assets/{videoAssetId}/video/playback"), () =>
+            {
+                var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(videoBytes) };
+                response.Content.Headers.ContentType = new MediaTypeHeaderValue("video/mp4");
+                return response;
+            });
+            await KnowAsset(videoAssetId);
+
+            var client = _factory.CreateClient();
+
+            var result = await client.GetAsync($"/api/Asset/{videoAssetId}/Asset");
+
+            result.EnsureSuccessStatusCode();
+            Assert.That(result.Content.Headers.ContentType?.MediaType, Is.EqualTo("video/mp4"));
+            Assert.That(await result.Content.ReadAsByteArrayAsync(), Is.EqualTo(videoBytes));
+        }
+
+        [Test]
+        public async Task GetAsset_VideoRange_PassesRangeThroughAndReturnsPartialContent()
+        {
+            var videoAssetId = Guid.NewGuid();
+            var partialBytes = new byte[] { 0x01, 0x02 };
+            Respond(req => req.RequestUri!.AbsolutePath.EndsWith($"/assets/{videoAssetId}/video/playback"), () =>
+            {
+                var response = new HttpResponseMessage(HttpStatusCode.PartialContent) { Content = new ByteArrayContent(partialBytes) };
+                response.Content.Headers.ContentType = new MediaTypeHeaderValue("video/mp4");
+                response.Content.Headers.ContentRange = new ContentRangeHeaderValue(0, 1, 100);
+                return response;
+            });
+            await KnowAsset(videoAssetId);
+
+            var client = _factory.CreateClient();
+            var request = new HttpRequestMessage(HttpMethod.Get, $"/api/Asset/{videoAssetId}/Asset?assetType=video");
+            request.Headers.Range = new RangeHeaderValue(0, 1);
+
+            var result = await client.SendAsync(request);
+            var body = await result.Content.ReadAsByteArrayAsync();
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(result.StatusCode, Is.EqualTo(HttpStatusCode.PartialContent));
+                Assert.That(result.Content.Headers.ContentRange?.ToString(), Is.EqualTo("bytes 0-1/100"));
+                Assert.That(body, Is.EqualTo(partialBytes));
+            });
+            _mockHttpMessageHandler.Protected().Verify(
+                "SendAsync",
+                Times.Once(),
+                ItExpr.Is<HttpRequestMessage>(req =>
+                    req.RequestUri!.AbsolutePath.EndsWith("/video/playback") &&
+                    req.Headers.Range != null && req.Headers.Range.ToString() == "bytes=0-1"),
+                ItExpr.IsAny<CancellationToken>());
+        }
+
+        [Test]
+        public async Task GetAsset_VideoRangeNotSatisfiable_Returns416()
+        {
+            var videoAssetId = Guid.NewGuid();
+            Respond(req => req.RequestUri!.AbsolutePath.EndsWith($"/assets/{videoAssetId}/video/playback"),
+                () => new HttpResponseMessage(HttpStatusCode.RequestedRangeNotSatisfiable));
+            await KnowAsset(videoAssetId);
+
+            var client = _factory.CreateClient();
+            var request = new HttpRequestMessage(HttpMethod.Get, $"/api/Asset/{videoAssetId}/Asset?assetType=video");
+            request.Headers.Range = new RangeHeaderValue(1000, 2000);
+
+            var result = await client.SendAsync(request);
+
+            Assert.That(result.StatusCode, Is.EqualTo(HttpStatusCode.RequestedRangeNotSatisfiable));
+        }
+
+        // Asset lookups by id only work for assets the frame has handed out before: the account
+        // tracker records which account an asset came from. Serve the asset once via /api/Asset.
+        private async Task KnowAsset(Guid assetId)
+        {
+            RespondJson("/search/statistics", await ImmichJson(new Api.SearchStatisticsResponseDto { Total = 1 }));
+            RespondJson("/search/random", await ImmichJson(new[] { BuildAssetResponse(assetId) }));
+            var client = _factory.CreateClient();
+            (await client.GetAsync("/api/Asset")).EnsureSuccessStatusCode();
+        }
+
+        private void RespondJson(string path, string json, bool exactPath = false) =>
+            Respond(
+                req => exactPath
+                    ? req.RequestUri!.AbsolutePath.EndsWith(path)
+                    : req.RequestUri!.ToString().Contains(path),
+                () => new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(json, Encoding.UTF8, "application/json")
+                });
+
+        private void Respond(Expression<Func<HttpRequestMessage, bool>> match, Func<HttpResponseMessage> response) =>
+            _mockHttpMessageHandler.Protected()
+                .Setup<Task<HttpResponseMessage>>("SendAsync", ItExpr.Is(match), ItExpr.IsAny<CancellationToken>())
+                .ReturnsAsync(response);
+
+        // Immich's wire format, written by the generated client's own serializer.
+        private static Task<string> ImmichJson<T>(T value) where T : IParsable =>
+            KiotaJsonSerializer.SerializeAsStringAsync(value);
+
+        private static Task<string> ImmichJson<T>(IEnumerable<T> values) where T : IParsable =>
+            KiotaJsonSerializer.SerializeAsStringAsync(values);
+
+        // Builds a valid Immich asset from the generated client types. Pass type/duration to
+        // reuse this for video assets. Changes to the OpenAPI schema surface here as compile errors.
+        private static Api.AssetResponseDto BuildAssetResponse(
             Guid id,
-            AssetTypeEnum type = AssetTypeEnum.IMAGE,
+            Api.AssetTypeEnum type = Api.AssetTypeEnum.IMAGE,
             int? duration = null)
         {
             var timestamp = DateTimeOffset.Parse("2023-10-26T10:00:00Z");
-            return new AssetResponseDto
+            return new Api.AssetResponseDto
             {
                 Id = id,
                 OwnerId = Guid.NewGuid(),
@@ -180,7 +331,7 @@ namespace ImmichFrame.WebApi.Tests.Controllers
                 OriginalFileName = "image.jpg",
                 Checksum = "testchecksum",
                 Thumbhash = "I0cMCQS94XmImZeXmYd3d3g=",
-                Visibility = AssetVisibility.Timeline,
+                Visibility = Api.AssetVisibility.Timeline,
                 Duration = duration,
                 Width = 1920,
                 Height = 1080,
@@ -193,78 +344,5 @@ namespace ImmichFrame.WebApi.Tests.Controllers
                 UpdatedAt = timestamp,
             };
         }
-
-        // TODO: Fix Test
-        // [Test]
-        // public async Task GetImage_VideoAsset_ReturnsVideoStream()
-        // {
-        //     // Arrange
-        //     var videoAssetId = Guid.NewGuid();
-        //     var assetInfoJson = $@"
-        //     {{
-        //         ""id"": ""{videoAssetId}"",
-        //         ""originalFileName"": ""test-video.mp4"",
-        //         ""type"": ""VIDEO"",
-        //         ""fileCreatedAt"": ""2023-10-26T10:00:00Z"",
-        //         ""fileModifiedAt"": ""2023-10-26T10:00:00Z"",
-        //         ""duration"": ""0:00:05"",
-        //         ""checksum"": ""checksum"",
-        //         ""deviceAssetId"": ""deviceAsset"",
-        //         ""deviceId"": ""device"",
-        //         ""ownerId"": ""owner"",
-        //         ""localDateTime"": ""2023-10-26T10:00:00Z"",
-        //         ""visibility"": ""timeline"",
-        //         ""hasMetadata"": true,
-        //         ""isArchived"": false,
-        //         ""isOffline"": false,
-        //         ""isTrashed"": false,
-        //         ""updatedAt"": ""2023-10-26T10:00:00Z""
-        //     }}";
-
-        //     _mockHttpMessageHandler.Protected()
-        //         .Setup<Task<HttpResponseMessage>>(
-        //             "SendAsync",
-        //             ItExpr.Is<HttpRequestMessage>(req =>
-        //                 req.Method == HttpMethod.Get &&
-        //                 req.RequestUri!.ToString().EndsWith($"/assets/{videoAssetId}", StringComparison.OrdinalIgnoreCase)),
-        //             ItExpr.IsAny<CancellationToken>()
-        //         )
-        //         .ReturnsAsync(() => new HttpResponseMessage
-        //         {
-        //             StatusCode = HttpStatusCode.OK,
-        //             Content = new StringContent(assetInfoJson, Encoding.UTF8, "application/json")
-        //         });
-
-        //     var videoBytes = new byte[] { 0x00, 0x00, 0x00, 0x20 };
-        //     _mockHttpMessageHandler.Protected()
-        //         .Setup<Task<HttpResponseMessage>>(
-        //             "SendAsync",
-        //             ItExpr.Is<HttpRequestMessage>(req =>
-        //                 req.Method == HttpMethod.Get &&
-        //                 req.RequestUri!.ToString().Contains($"/assets/{videoAssetId}/video/playback", StringComparison.OrdinalIgnoreCase)),
-        //             ItExpr.IsAny<CancellationToken>()
-        //         )
-        //         .ReturnsAsync(() =>
-        //         {
-        //             var response = new HttpResponseMessage
-        //             {
-        //                 StatusCode = HttpStatusCode.OK,
-        //                 Content = new ByteArrayContent(videoBytes)
-        //             };
-        //             response.Content.Headers.ContentType = new MediaTypeHeaderValue("video/mp4");
-        //             return response;
-        //         });
-
-        //     var client = _factory.CreateClient();
-
-        //     // Act
-        //     var response = await client.GetAsync($"/api/Asset/{videoAssetId}/Asset?assetType=1");
-
-        //     // Assert
-        //     response.EnsureSuccessStatusCode();
-        //     Assert.That(response.Content.Headers.ContentType?.MediaType, Is.EqualTo("video/mp4"));
-        //     var resultBytes = await response.Content.ReadAsByteArrayAsync();
-        //     Assert.That(resultBytes, Is.EqualTo(videoBytes));
-        // }
     }
 }

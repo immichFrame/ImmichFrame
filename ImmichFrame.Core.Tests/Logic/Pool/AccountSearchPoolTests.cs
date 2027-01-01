@@ -1,9 +1,12 @@
-using ImmichFrame.Core.Api;
 using ImmichFrame.Core.Helpers;
+using ImmichFrame.Core.Immich;
+using ImmichFrame.Core.Immich.Client.Models;
 using ImmichFrame.Core.Interfaces;
 using ImmichFrame.Core.Logic.Pool;
 using Moq;
 using NUnit.Framework;
+using AssetResponseDto = ImmichFrame.Core.Models.AssetResponseDto;
+using TagResponseDto = ImmichFrame.Core.Models.TagResponseDto;
 
 namespace ImmichFrame.Core.Tests.Logic.Pool;
 
@@ -11,7 +14,7 @@ namespace ImmichFrame.Core.Tests.Logic.Pool;
 public class AccountSearchPoolTests
 {
     private Mock<IApiCache> _cache;
-    private Mock<ImmichApi> _api;
+    private Mock<IImmichApi> _api;
     private Mock<IAccountSettings> _settings;
     private AccountSearchPool _pool;
 
@@ -19,15 +22,15 @@ public class AccountSearchPoolTests
     public void Setup()
     {
         _cache = new Mock<IApiCache>();
-        _cache.Setup(c => c.GetOrAddAsync(It.IsAny<string>(), It.IsAny<Func<Task<ICollection<TagResponseDto>>>>()))
-            .Returns<string, Func<Task<ICollection<TagResponseDto>>>>((_, factory) => factory());
+        _cache.Setup(c => c.GetOrAddAsync(It.IsAny<string>(), It.IsAny<Func<Task<IReadOnlyList<TagResponseDto>>>>()))
+            .Returns<string, Func<Task<IReadOnlyList<TagResponseDto>>>>((_, factory) => factory());
         _cache.Setup(c => c.GetOrAddAsync(It.IsAny<string>(), It.IsAny<Func<Task<long>>>()))
             .Returns<string, Func<Task<long>>>((_, factory) => factory());
-        _api = new Mock<ImmichApi>(null, null);
+        _api = new Mock<IImmichApi>();
         _api.Setup(a => a.SearchRandomAsync(It.IsAny<RandomSearchDto>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new List<AssetResponseDto>());
-        _api.Setup(a => a.SearchAssetStatisticsAsync(It.IsAny<StatisticsSearchDto>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new SearchStatisticsResponseDto { Total = 0 });
+        _api.Setup(a => a.CountAssetsAsync(It.IsAny<StatisticsSearchDto>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(0L);
         _settings = new Mock<IAccountSettings>();
         _settings.SetupGet(s => s.ImmichServerUrl).Returns("https://photos.example");
         _settings.SetupGet(s => s.Albums).Returns(new List<Guid>());
@@ -49,10 +52,10 @@ public class AccountSearchPoolTests
             dto.Filter!.Or == null &&
             dto.Filter.TrashedAt != null &&
             dto.Filter.AlbumIds == null &&
-            dto.Filter.Visibility!.In.Contains(AssetVisibility.Timeline) &&
-            !dto.Filter.Visibility.In.Contains(AssetVisibility.Archive) &&
-            dto.Filter.Type!.In.Contains(AssetTypeEnum.IMAGE) &&
-            !dto.Filter.Type.In.Contains(AssetTypeEnum.VIDEO));
+            dto.Filter.Visibility!.In!.Contains(AssetVisibility.Timeline) &&
+            !dto.Filter.Visibility.In!.Contains(AssetVisibility.Archive) &&
+            dto.Filter.Type!.In!.Contains(AssetTypeEnum.IMAGE) &&
+            !dto.Filter.Type.In!.Contains(AssetTypeEnum.VIDEO));
     }
 
     [Test]
@@ -63,8 +66,8 @@ public class AccountSearchPoolTests
         await _pool.GetAssets(1);
 
         VerifyRandom(dto =>
-            dto.Filter!.Type!.In.Contains(AssetTypeEnum.IMAGE) &&
-            dto.Filter.Type.In.Contains(AssetTypeEnum.VIDEO));
+            dto.Filter!.Type!.In!.Contains(AssetTypeEnum.IMAGE) &&
+            dto.Filter.Type.In!.Contains(AssetTypeEnum.VIDEO));
     }
 
     [Test]
@@ -75,8 +78,8 @@ public class AccountSearchPoolTests
         await _pool.GetAssets(1);
 
         VerifyRandom(dto =>
-            dto.Filter!.Visibility!.In.Contains(AssetVisibility.Timeline) &&
-            dto.Filter.Visibility.In.Contains(AssetVisibility.Archive));
+            dto.Filter!.Visibility!.In!.Contains(AssetVisibility.Timeline) &&
+            dto.Filter.Visibility.In!.Contains(AssetVisibility.Archive));
     }
 
     [Test]
@@ -131,8 +134,7 @@ public class AccountSearchPoolTests
 
         await _pool.GetAssets(1);
 
-        VerifyRandom(dto => dto.Filter!.AlbumIds!.None.Contains(excludedAlbumId));
-        _api.Verify(a => a.SearchAssetsAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<MetadataSearchDto>(), It.IsAny<CancellationToken>()), Times.Never);
+        VerifyRandom(dto => dto.Filter!.AlbumIds!.None!.Contains(excludedAlbumId));
     }
 
     [Test]
@@ -167,11 +169,11 @@ public class AccountSearchPoolTests
         await _pool.GetAssets(1);
 
         VerifyRandom(dto =>
-            dto.Filter!.AlbumIds!.None.Contains(excludedAlbumId) &&
-            dto.Filter.Or.Count == 3 &&
-            dto.Filter.Or.Any(branch => branch.IsFavorite != null && branch.IsFavorite.Eq) &&
-            dto.Filter.Or.Any(branch => branch.AlbumIds != null && branch.AlbumIds.Any.Contains(albumId) && branch.AlbumIds.None == null) &&
-            dto.Filter.Or.Any(branch => branch.PersonIds != null && branch.PersonIds.Any.Contains(personId)));
+            dto.Filter!.AlbumIds!.None!.Contains(excludedAlbumId) &&
+            dto.Filter.Or!.Count == 3 &&
+            dto.Filter.Or!.Any(branch => branch.IsFavorite != null && branch.IsFavorite.Eq == true) &&
+            dto.Filter.Or!.Any(branch => branch.AlbumIds != null && branch.AlbumIds.Any!.Contains(albumId) && branch.AlbumIds.None == null) &&
+            dto.Filter.Or!.Any(branch => branch.PersonIds != null && branch.PersonIds.Any!.Contains(personId)));
     }
 
     [Test]
@@ -192,10 +194,10 @@ public class AccountSearchPoolTests
         await _pool.GetAssets(1);
 
         VerifyRandom(dto =>
-            dto.Filter!.Or.Count == 1 &&
-            dto.Filter.Or.Single().TagIds!.Any.Contains(match) &&
-            !dto.Filter.Or.Single().TagIds.Any.Contains(wrongCase) &&
-            !dto.Filter.Or.Single().TagIds.Any.Contains(wrongParent));
+            dto.Filter!.Or!.Count == 1 &&
+            dto.Filter.Or!.Single().TagIds!.Any!.Contains(match) &&
+            !dto.Filter.Or!.Single().TagIds!.Any!.Contains(wrongCase) &&
+            !dto.Filter.Or!.Single().TagIds!.Any!.Contains(wrongParent));
     }
 
     [Test]
@@ -215,15 +217,15 @@ public class AccountSearchPoolTests
     public async Task GetAssetCount_UsesTheSameFilter()
     {
         _settings.SetupGet(s => s.ShowFavorites).Returns(true);
-        _api.Setup(a => a.SearchAssetStatisticsAsync(It.IsAny<StatisticsSearchDto>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new SearchStatisticsResponseDto { Total = 12 });
+        _api.Setup(a => a.CountAssetsAsync(It.IsAny<StatisticsSearchDto>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(12L);
 
         var count = await _pool.GetAssetCount();
 
         Assert.That(count, Is.EqualTo(12));
-        _api.Verify(a => a.SearchAssetStatisticsAsync(It.Is<StatisticsSearchDto>(dto =>
-            dto.Filter!.Or.Any(branch => branch.IsFavorite != null && branch.IsFavorite.Eq) &&
-            dto.Filter.Visibility!.In.Contains(AssetVisibility.Timeline)
+        _api.Verify(a => a.CountAssetsAsync(It.Is<StatisticsSearchDto>(dto =>
+            dto.Filter!.Or!.Any(branch => branch.IsFavorite != null && branch.IsFavorite.Eq == true) &&
+            dto.Filter.Visibility!.In!.Contains(AssetVisibility.Timeline)
         ), It.IsAny<CancellationToken>()), Times.Once);
     }
 
@@ -237,7 +239,7 @@ public class AccountSearchPoolTests
         var count = await _pool.GetAssetCount();
 
         Assert.That(count, Is.EqualTo(0));
-        _api.Verify(a => a.SearchAssetStatisticsAsync(It.IsAny<StatisticsSearchDto>(), It.IsAny<CancellationToken>()), Times.Never);
+        _api.Verify(a => a.CountAssetsAsync(It.IsAny<StatisticsSearchDto>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Test]
@@ -245,13 +247,13 @@ public class AccountSearchPoolTests
     {
         using var cache = new ApiCache(TimeSpan.FromHours(1));
         var pool = new AccountSearchPool(cache, _api.Object, _settings.Object);
-        _api.Setup(a => a.SearchAssetStatisticsAsync(It.IsAny<StatisticsSearchDto>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new SearchStatisticsResponseDto { Total = 7 });
+        _api.Setup(a => a.CountAssetsAsync(It.IsAny<StatisticsSearchDto>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(7L);
 
         Assert.That(await pool.GetAssetCount(), Is.EqualTo(7));
         Assert.That(await pool.GetAssetCount(), Is.EqualTo(7));
 
-        _api.Verify(a => a.SearchAssetStatisticsAsync(It.IsAny<StatisticsSearchDto>(), It.IsAny<CancellationToken>()), Times.Once);
+        _api.Verify(a => a.CountAssetsAsync(It.IsAny<StatisticsSearchDto>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     private void VerifyRandom(Func<RandomSearchDto, bool> match) =>

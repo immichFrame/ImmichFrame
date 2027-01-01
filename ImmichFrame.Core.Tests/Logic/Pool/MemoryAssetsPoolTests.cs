@@ -1,6 +1,7 @@
 using NUnit.Framework;
 using Moq;
-using ImmichFrame.Core.Api;
+using ImmichFrame.Core.Immich;
+using ImmichFrame.Core.Models;
 using ImmichFrame.Core.Interfaces;
 using ImmichFrame.Core.Logic.Pool;
 using System;
@@ -11,20 +12,21 @@ using System.Net.Http;
 using System.Text;
 using System.Threading.Tasks;
 using System.Threading;
+using MemoryType = ImmichFrame.Core.Immich.Client.Models.MemoryType;
 
 namespace ImmichFrame.Core.Tests.Logic.Pool;
 
 [TestFixture]
 public class MemoryAssetsPoolTests
 {
-    private Mock<ImmichApi> _mockImmichApi;
+    private Mock<IImmichApi> _mockImmichApi;
     private Mock<IAccountSettings> _mockAccountSettings;
     private MemoryAssetsPool _memoryAssetsPool;
 
     [SetUp]
     public void Setup()
     {
-        _mockImmichApi = new Mock<ImmichApi>(null, null); // Base constructor requires ILogger, IHttpClientFactory, IOptions, pass null
+        _mockImmichApi = new Mock<IImmichApi>();
         _mockAccountSettings = new Mock<IAccountSettings>();
         _mockAccountSettings.Setup(x => x.ShowOnThisDayMemories).Returns(true);
 
@@ -36,11 +38,11 @@ public class MemoryAssetsPoolTests
         var assets = new List<AssetResponseDto>();
         for (int i = 0; i < count; i++)
         {
-            var extension = assetType == AssetTypeEnum.IMAGE ? "jpg" : "mp4";
+            var extension = assetType == AssetTypeEnum.Image ? "jpg" : "mp4";
             var asset = new AssetResponseDto
             {
                 Id = Guid.NewGuid(),
-                OriginalPath = $"/path/to/image{i}.{extension}",
+                OriginalFileName = $"image{i}.{extension}",
                 Type = assetType,
                 ExifInfo = withExif ? new ExifResponseDto { DateTimeOriginal = new DateTime(yearCreated, 1, 1) } : null,
                 People = new List<PersonResponseDto>()
@@ -50,26 +52,24 @@ public class MemoryAssetsPoolTests
         return assets;
     }
 
-    private List<MemoryResponseDto> CreateSampleImageMemories(int memoryCount, int assetsPerMemory, bool withExifInAssets, int memoryYear)
+    private List<ImmichMemory> CreateSampleImageMemories(int memoryCount, int assetsPerMemory, bool withExifInAssets, int memoryYear)
     {
-        return CreateSampleMemories(memoryCount, assetsPerMemory, withExifInAssets, memoryYear, AssetTypeEnum.IMAGE);
+        return CreateSampleMemories(memoryCount, assetsPerMemory, withExifInAssets, memoryYear, AssetTypeEnum.Image);
     }
 
-    private List<MemoryResponseDto> CreateSampleVideoMemories(int memoryCount, int assetsPerMemory, bool withExifInAssets, int memoryYear)
+    private List<ImmichMemory> CreateSampleVideoMemories(int memoryCount, int assetsPerMemory, bool withExifInAssets, int memoryYear)
     {
-        return CreateSampleMemories(memoryCount, assetsPerMemory, withExifInAssets, memoryYear, AssetTypeEnum.VIDEO);
+        return CreateSampleMemories(memoryCount, assetsPerMemory, withExifInAssets, memoryYear, AssetTypeEnum.Video);
     }
-    private List<MemoryResponseDto> CreateSampleMemories(int memoryCount, int assetsPerMemory, bool withExifInAssets, int memoryYear, AssetTypeEnum assetType)
+    private List<ImmichMemory> CreateSampleMemories(int memoryCount, int assetsPerMemory, bool withExifInAssets, int memoryYear, AssetTypeEnum assetType)
     {
-        var memories = new List<MemoryResponseDto>();
+        var memories = new List<ImmichMemory>();
         for (int i = 0; i < memoryCount; i++)
         {
-            var memory = new MemoryResponseDto
-            {
-                Id = Guid.NewGuid(),
-                Assets = CreateSampleAssets(assetsPerMemory, withExifInAssets, memoryYear, assetType),
-                Data = new MemoryDataDto { Year = memoryYear }
-            };
+            var memory = new ImmichMemory(
+                MemoryType.On_this_day,
+                memoryYear,
+                CreateSampleAssets(assetsPerMemory, withExifInAssets, memoryYear, assetType));
             memories.Add(memory);
         }
         return memories;
@@ -79,8 +79,8 @@ public class MemoryAssetsPoolTests
     public async Task LoadAssets_CallsSearchMemoriesAsync()
     {
         // Arrange
-        _mockImmichApi.Setup(x => x.SearchMemoriesAsync(It.IsAny<DateTimeOffset>(), null, null, null, null, null, null, null, MemoryType.On_this_day, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new List<MemoryResponseDto>());
+        _mockImmichApi.Setup(x => x.SearchMemoriesAsync(It.IsAny<DateOnly>(), MemoryType.On_this_day, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<ImmichMemory>());
 
         // Act
         // Access protected method via reflection for testing, or make it internal/public if design allows
@@ -91,7 +91,7 @@ public class MemoryAssetsPoolTests
         await _memoryAssetsPool.GetAssets(1, CancellationToken.None); // This should trigger LoadAssets
 
         // Assert
-        _mockImmichApi.Verify(x => x.SearchMemoriesAsync(It.IsAny<DateTimeOffset>(), null, null, null, null, null, null, null, MemoryType.On_this_day, It.IsAny<CancellationToken>()), Times.Once);
+        _mockImmichApi.Verify(x => x.SearchMemoriesAsync(It.IsAny<DateOnly>(), MemoryType.On_this_day, It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Test]
@@ -102,16 +102,16 @@ public class MemoryAssetsPoolTests
         var memories = CreateSampleImageMemories(1, 1, false, memoryYear); // Asset without ExifInfo
         var assetId = memories[0].Assets.First().Id;
 
-        _mockImmichApi.Setup(x => x.SearchMemoriesAsync(It.IsAny<DateTimeOffset>(), null, null, null, null, null, null, null, MemoryType.On_this_day, It.IsAny<CancellationToken>()))
+        _mockImmichApi.Setup(x => x.SearchMemoriesAsync(It.IsAny<DateOnly>(), MemoryType.On_this_day, It.IsAny<CancellationToken>()))
             .ReturnsAsync(memories);
-        _mockImmichApi.Setup(x => x.GetAssetInfoAsync(assetId, null, null, It.IsAny<CancellationToken>()))
+        _mockImmichApi.Setup(x => x.GetAssetInfoAsync(assetId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new AssetResponseDto { Id = assetId, ExifInfo = new ExifResponseDto { DateTimeOriginal = new DateTime(memoryYear, 1, 1) }, People = new List<PersonResponseDto>() });
 
         // Act
         var resultAsset = (await _memoryAssetsPool.GetAssets(1, CancellationToken.None)).First(); // Triggers LoadAssets
 
         // Assert
-        _mockImmichApi.Verify(x => x.GetAssetInfoAsync(assetId, null, null, It.IsAny<CancellationToken>()), Times.Once);
+        _mockImmichApi.Verify(x => x.GetAssetInfoAsync(assetId, It.IsAny<CancellationToken>()), Times.Once);
         Assert.That(resultAsset.ExifInfo, Is.Not.Null);
         Assert.That(resultAsset.ExifInfo.Description, Is.EqualTo("2 years ago"));
     }
@@ -124,14 +124,14 @@ public class MemoryAssetsPoolTests
         var memories = CreateSampleImageMemories(1, 1, true, memoryYear); // Asset with ExifInfo
         var assetId = memories[0].Assets.First().Id;
 
-        _mockImmichApi.Setup(x => x.SearchMemoriesAsync(It.IsAny<DateTimeOffset>(), null, null, null, null, null, null, null, MemoryType.On_this_day, It.IsAny<CancellationToken>()))
+        _mockImmichApi.Setup(x => x.SearchMemoriesAsync(It.IsAny<DateOnly>(), MemoryType.On_this_day, It.IsAny<CancellationToken>()))
             .ReturnsAsync(memories);
 
         // Act
         var resultAsset = (await _memoryAssetsPool.GetAssets(1, CancellationToken.None)).First(); // Triggers LoadAssets
 
         // Assert
-        _mockImmichApi.Verify(x => x.GetAssetInfoAsync(It.IsAny<Guid>(), null, null, It.IsAny<CancellationToken>()), Times.Never);
+        _mockImmichApi.Verify(x => x.GetAssetInfoAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
         Assert.That(resultAsset.ExifInfo, Is.Not.Null);
         Assert.That(resultAsset.ExifInfo.Description, Is.EqualTo("1 year ago"));
     }
@@ -151,9 +151,9 @@ public class MemoryAssetsPoolTests
         foreach (var tc in testCases)
         {
             var memories = CreateSampleImageMemories(1, 1, true, tc.year);
-            memories[0].Assets.First().ExifInfo.DateTimeOriginal = new DateTime(tc.year, 1, 1); // Ensure Exif has the year
+            memories[0].Assets.First().ExifInfo!.DateTimeOriginal = new DateTime(tc.year, 1, 1); // Ensure Exif has the year
 
-            _mockImmichApi.Setup(x => x.SearchMemoriesAsync(It.IsAny<DateTimeOffset>(), null, null, null, null, null, null, null, MemoryType.On_this_day, It.IsAny<CancellationToken>()))
+            _mockImmichApi.Setup(x => x.SearchMemoriesAsync(It.IsAny<DateOnly>(), MemoryType.On_this_day, It.IsAny<CancellationToken>()))
                 .ReturnsAsync(memories);
 
             _memoryAssetsPool = new MemoryAssetsPool(_mockImmichApi.Object, _mockAccountSettings.Object);
@@ -180,7 +180,7 @@ public class MemoryAssetsPoolTests
         var memories = CreateSampleImageMemories(imageMemoriesCount, assetsPerMemory, true, memoryYear); // 2 memories, 2 assets each
         memories.AddRange(CreateSampleVideoMemories(videoMemoriesCount, assetsPerMemory, true, memoryYear)); // 2 video memories, 2 assets each
 
-        _mockImmichApi.Setup(x => x.SearchMemoriesAsync(It.IsAny<DateTimeOffset>(), null, null, null, null, null, null, null, MemoryType.On_this_day, It.IsAny<CancellationToken>()))
+        _mockImmichApi.Setup(x => x.SearchMemoriesAsync(It.IsAny<DateOnly>(), MemoryType.On_this_day, It.IsAny<CancellationToken>()))
             .ReturnsAsync(memories).Verifiable(Times.Once);
 
         // Act
@@ -195,7 +195,7 @@ public class MemoryAssetsPoolTests
 
         // Assert
         Assert.That(loadedAssets, Is.Not.Null);
-        Assert.That(loadedAssets.All(x => x.Type == AssetTypeEnum.IMAGE), Is.True);
+        Assert.That(loadedAssets.All(x => x.Type == AssetTypeEnum.Image), Is.True);
         Assert.That(loadedAssets.Count(), Is.EqualTo(4)); // 2 memories * 2 assets
         _mockImmichApi.VerifyAll();
 
@@ -214,7 +214,7 @@ public class MemoryAssetsPoolTests
         memories.AddRange(CreateSampleVideoMemories(videoMemoriesCount, assetsPerMemory, true, memoryYear)); // 2 video memories, 2 assets each
 
         _mockAccountSettings.Setup(x => x.ShowVideos).Returns(true);
-        _mockImmichApi.Setup(x => x.SearchMemoriesAsync(It.IsAny<DateTimeOffset>(), null, null, null, null, null, null, null, MemoryType.On_this_day, It.IsAny<CancellationToken>()))
+        _mockImmichApi.Setup(x => x.SearchMemoriesAsync(It.IsAny<DateOnly>(), MemoryType.On_this_day, It.IsAny<CancellationToken>()))
             .ReturnsAsync(memories).Verifiable(Times.Once);
 
         // Act
@@ -240,8 +240,7 @@ public class MemoryAssetsPoolTests
     [TestCase(false, false, new string[0])]
     public async Task LoadAssets_RequestsEachEnabledMemoryTypeSeparately(bool onThisDay, bool birthday, string[] expectedTypes)
     {
-        // The server must filter by type: a memory type the generated client doesn't know
-        // fails deserialization of the whole response.
+        // The server must filter by type, so it never sends a memory type this client doesn't know.
         _mockAccountSettings.Setup(x => x.ShowOnThisDayMemories).Returns(onThisDay);
         _mockAccountSettings.Setup(x => x.ShowBirthdayMemories).Returns(birthday);
         var handler = new RecordingHandler();
@@ -259,17 +258,17 @@ public class MemoryAssetsPoolTests
         // A birthday memory's Data.Year is the birth year, so it can't be used for "N years ago".
         var currentYear = DateTime.Now.Year;
         var memories = CreateSampleImageMemories(1, 1, true, currentYear - 30);
-        memories[0].Type = MemoryType.Birthday;
+        memories[0] = memories[0] with { Type = MemoryType.Birthday };
         memories[0].Assets.First().LocalDateTime = new DateTimeOffset(currentYear - 2, 6, 1, 12, 0, 0, TimeSpan.Zero);
 
         _mockAccountSettings.Setup(x => x.ShowOnThisDayMemories).Returns(false);
         _mockAccountSettings.Setup(x => x.ShowBirthdayMemories).Returns(true);
-        _mockImmichApi.Setup(x => x.SearchMemoriesAsync(It.IsAny<DateTimeOffset>(), null, null, null, null, null, null, null, MemoryType.Birthday, It.IsAny<CancellationToken>()))
+        _mockImmichApi.Setup(x => x.SearchMemoriesAsync(It.IsAny<DateOnly>(), MemoryType.Birthday, It.IsAny<CancellationToken>()))
             .ReturnsAsync(memories);
 
         var resultAsset = (await _memoryAssetsPool.GetAssets(1, CancellationToken.None)).First();
 
-        Assert.That(resultAsset.ExifInfo.Description, Is.EqualTo("2 years ago"));
+        Assert.That(resultAsset.ExifInfo!.Description, Is.EqualTo("2 years ago"));
     }
 
     [Test]
@@ -278,9 +277,9 @@ public class MemoryAssetsPoolTests
         // Immich v3.2 has no "birthday" type and answers type=birthday with a 400.
         var memories = CreateSampleImageMemories(1, 2, true, DateTime.Now.Year - 1);
         _mockAccountSettings.Setup(x => x.ShowBirthdayMemories).Returns(true);
-        _mockImmichApi.Setup(x => x.SearchMemoriesAsync(It.IsAny<DateTimeOffset>(), null, null, null, null, null, null, null, MemoryType.On_this_day, It.IsAny<CancellationToken>()))
+        _mockImmichApi.Setup(x => x.SearchMemoriesAsync(It.IsAny<DateOnly>(), MemoryType.On_this_day, It.IsAny<CancellationToken>()))
             .ReturnsAsync(memories);
-        _mockImmichApi.Setup(x => x.SearchMemoriesAsync(It.IsAny<DateTimeOffset>(), null, null, null, null, null, null, null, MemoryType.Birthday, It.IsAny<CancellationToken>()))
+        _mockImmichApi.Setup(x => x.SearchMemoriesAsync(It.IsAny<DateOnly>(), MemoryType.Birthday, It.IsAny<CancellationToken>()))
             .ThrowsAsync(ApiError(400, UnsupportedTypeBody));
 
         var loadedAssets = await _memoryAssetsPool.GetAssets(2, CancellationToken.None);
@@ -296,12 +295,12 @@ public class MemoryAssetsPoolTests
     public void LoadAssets_OtherApiErrors_StillPropagate(MemoryType failingType, int status, string? body)
     {
         _mockAccountSettings.Setup(x => x.ShowBirthdayMemories).Returns(true);
-        _mockImmichApi.Setup(x => x.SearchMemoriesAsync(It.IsAny<DateTimeOffset>(), null, null, null, null, null, null, null, It.IsAny<MemoryType?>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new List<MemoryResponseDto>());
-        _mockImmichApi.Setup(x => x.SearchMemoriesAsync(It.IsAny<DateTimeOffset>(), null, null, null, null, null, null, null, failingType, It.IsAny<CancellationToken>()))
+        _mockImmichApi.Setup(x => x.SearchMemoriesAsync(It.IsAny<DateOnly>(), It.IsAny<MemoryType>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<ImmichMemory>());
+        _mockImmichApi.Setup(x => x.SearchMemoriesAsync(It.IsAny<DateOnly>(), failingType, It.IsAny<CancellationToken>()))
             .ThrowsAsync(ApiError(status, body));
 
-        var ex = Assert.ThrowsAsync<ApiException>(() => _memoryAssetsPool.GetAssets(1, CancellationToken.None));
+        var ex = Assert.ThrowsAsync<ImmichApiException>(() => _memoryAssetsPool.GetAssets(1, CancellationToken.None));
         Assert.That(ex!.StatusCode, Is.EqualTo(status));
     }
 
@@ -309,13 +308,13 @@ public class MemoryAssetsPoolTests
     private const string UnsupportedTypeBody =
         """{"message":"Validation failed","errors":[{"code":"invalid_value","values":["on_this_day"],"path":["type"],"message":"Invalid input: expected \"on_this_day\""}]}""";
 
-    private static ApiException ApiError(int status, string? body = null) =>
-        new($"Unexpected status code ({status}).", status, body, new Dictionary<string, IEnumerable<string>>(), null);
+    private static ImmichApiException ApiError(int status, string? body = null) =>
+        new("GET /memories", status, body);
 
     [Test]
     public async Task SearchMemoriesAsync_DeserializesBirthdayMemory()
     {
-        // The payload shape Immich v3.3 returns; the v3.2 client threw on "type": "birthday".
+        // The payload shape Immich returns for a birthday memory.
         const string body = """
             [{
               "id": "8a1d4b8e-3c2f-4e7a-9b6d-1f2e3d4c5b6a",
@@ -331,10 +330,10 @@ public class MemoryAssetsPoolTests
             """;
         var api = new ImmichApi("http://immich.test", new HttpClient(new RecordingHandler(body)));
 
-        var memories = await api.SearchMemoriesAsync(DateTimeOffset.Now, null, null, null, null, null, null, null, MemoryType.Birthday);
+        var memories = await api.SearchMemoriesAsync(DateOnly.FromDateTime(DateTime.Now), MemoryType.Birthday);
 
         Assert.That(memories.Single().Type, Is.EqualTo(MemoryType.Birthday));
-        Assert.That(memories.Single().Data.PersonName, Is.EqualTo("Alex"));
+        Assert.That(memories.Single().Year, Is.EqualTo(2019));
     }
 
     private static string? QueryValue(Uri uri, string key) =>
