@@ -7,7 +7,7 @@ import { get } from 'svelte/store';
 const MAX_FPS = 30;
 const MIN_FPS = 5;
 // Above this, the animation would need steps of more than two pixels at MAX_FPS
-const NATIVE_FPS = MAX_FPS * 2;
+export const NATIVE_FPS = MAX_FPS * 2;
 
 const DEFAULT_ZOOM_PERCENT = 30;
 const DEFAULT_PAN_PERCENT = 10;
@@ -16,8 +16,8 @@ const DEFAULT_PAN_PERCENT = 10;
  * How much the picture grows, as a part of its size: on its own, and together with the pan, where
  * the zoom is two thirds of that (and starts above 1 to cover the pan).
  */
-export const getZoomRange = () => {
-	const setting = Math.round(Number(get(configStore).zoomPercent));
+export const getZoomRange = (zoomPercent = get(configStore).zoomPercent) => {
+	const setting = Math.round(Number(zoomPercent));
 	const percent = setting > 0 ? Math.min(50, Math.max(5, setting)) : DEFAULT_ZOOM_PERCENT;
 	return { zoom: percent / 100, zoomWithPan: ((percent / 100) * 2) / 3 };
 };
@@ -26,8 +26,8 @@ export const getZoomRange = () => {
  * How far the pan moves the picture, as a part of its size, and the scale that keeps the edges of
  * the picture out of view meanwhile: on its own, and as the smallest scale of a zoom with pan.
  */
-export const getPanRange = () => {
-	const setting = Math.round(Number(get(configStore).panPercent));
+export const getPanRange = (panPercent = get(configStore).panPercent) => {
+	const setting = Math.round(Number(panPercent));
 	const percent = setting > 0 ? Math.min(20, Math.max(2, setting)) : DEFAULT_PAN_PERCENT;
 	const pan = percent / 100;
 	return { pan, scale: 1 + pan, scaleWithZoom: 1 + pan * 1.5 };
@@ -36,9 +36,16 @@ export const getPanRange = () => {
 /** AnimationMaxFps: 0 switches the steps off: the browser draws the zoom and pan on every refresh. */
 export const isUnlimited = () => get(configStore).animationMaxFps === 0;
 
+type MotionSettings = {
+	imageZoom?: boolean;
+	imagePan?: boolean;
+	zoomPercent?: number;
+	panPercent?: number;
+};
+
 /** The limit from the settings. A lower one trades larger steps for less work on slow devices. */
-const getMaxFps = () => {
-	const limit = Math.round(Number(get(configStore).animationMaxFps));
+export const getMaxFps = (animationMaxFps = get(configStore).animationMaxFps) => {
+	const limit = Math.round(Number(animationMaxFps));
 	return limit > 0 ? Math.min(MAX_FPS, Math.max(MIN_FPS, limit)) : MAX_FPS;
 };
 
@@ -46,14 +53,17 @@ const getMaxFps = () => {
  * Frame rate at which the zoom and pan move the edge of the picture by about one pixel per frame.
  * (Up to two pixels when zooming in on a face near the opposite edge.)
  */
-const getSmoothFps = (seconds: number) => {
-	const { imageZoom, imagePan } = get(configStore);
-	const { zoom, zoomWithPan } = getZoomRange();
-	const { pan } = getPanRange();
+export const getSmoothFps = (
+	seconds: number,
+	screenPx = Math.max(window.innerWidth, window.innerHeight) * window.devicePixelRatio,
+	settings: MotionSettings = get(configStore)
+) => {
+	const { imageZoom, imagePan } = settings;
+	const { zoom, zoomWithPan } = getZoomRange(settings.zoomPercent);
+	const { pan } = getPanRange(settings.panPercent);
 	// Part of the screen that the edge travels: half of the zoom, plus the pan. (A pan alone is
 	// given one and a half times its travel, the rate it had before its range became a setting.)
 	const travel = imageZoom && imagePan ? zoomWithPan / 2 + pan : imageZoom ? zoom / 2 : pan * 1.5;
-	const screenPx = Math.max(window.innerWidth, window.innerHeight) * window.devicePixelRatio;
 	// ease-out and ease-in-out reach 1.72x the average speed
 	return Math.max(MIN_FPS, Math.ceil((screenPx * travel * 1.72) / seconds));
 };
