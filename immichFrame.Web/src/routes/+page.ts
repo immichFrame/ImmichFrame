@@ -2,7 +2,7 @@ import * as api from '$lib/immichFrameApi';
 import { AdminUiState } from '$lib/immichFrameApi';
 import { configStore } from '$lib/stores/config.store.js';
 import { clientIdentifierStore } from '$lib/stores/persist.store';
-import { redirect } from '@sveltejs/kit';
+import { error, redirect } from '@sveltejs/kit';
 import { get } from 'svelte/store';
 import type { PageLoad } from './$types';
 
@@ -26,6 +26,11 @@ export const load: PageLoad = async ({ url }) => {
 	// without an admin password reports "disabled" and is left alone.
 	if (adminState === AdminUiState.Setup) {
 		redirect(307, '/admin');
+	}
+
+	// An error response is no configuration; +error.svelte shows it and tries again
+	if (Number(configRequest.status) >= 500) {
+		error(503, 'Failed to load the configuration');
 	}
 
 	configStore.ps(configRequest.data);
