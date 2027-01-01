@@ -96,8 +96,10 @@
 			delay={[500, 2000]}
 			infinite
 			duration={5000}
-			amount={200}
+			amount={100}
+			size={20}
 			fallDistance="100vh"
+			disableForReducedMotion
 		/>
 	</div>
 {/if}
