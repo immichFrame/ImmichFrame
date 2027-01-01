@@ -33,6 +33,10 @@
     "WeatherIconUrl": "https://openweathermap.org/img/wn/{IconId}.png",
     "ImageZoom": true,
     "ImagePan": false,
+    "ZoomPercent": 30,
+    "PanPercent": 10,
+    "AnimationMaxFps": 30,
+    "ZoomSteps": false,
     "ImageFill": false,
     "PlayAudio": false,
     "Layout": "splitview"

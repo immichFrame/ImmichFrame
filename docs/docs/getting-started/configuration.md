@@ -147,6 +147,19 @@ General:
   ImageZoom: true # boolean
   # Pans an image in a random direction and gives it a touch of life.
   ImagePan: false # boolean
+  # How far the zoom goes, in percent of the picture size, 5 to 50. A smaller zoom needs fewer
+  # frames: it is drawn in steps of about one pixel, so half the zoom is half the work.
+  ZoomPercent: 30 # int
+  # How far the pan moves the picture, in percent of its size, 2 to 20. Like the zoom, a shorter pan
+  # needs fewer frames.
+  PanPercent: 10 # int
+  # Highest frame rate of the zoom and pan, 5 to 30. They are already drawn no more often than needed
+  # for steps of about one pixel; a lower limit gives larger steps and less work for slow devices.
+  # 0 switches the limit off: the zoom and pan are drawn on every screen refresh.
+  AnimationMaxFps: 30 # int
+  # Lets the browser step through the zoom and pan on its own instead of a timer in the page.
+  # Which of the two is cheaper depends on the device. Has no effect with AnimationMaxFps: 0.
+  ZoomSteps: false # boolean
   # Whether image should fill available space. Aspect ratio maintained but may be cropped.
   ImageFill: false # boolean
   # Whether to play audio for videos that have audio tracks.

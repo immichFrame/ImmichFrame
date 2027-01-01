@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { getPanRange, getZoomRange, limitSlideFps } from '$lib/frame-rate';
 	import { untrack } from 'svelte';
 	import {
 		type AlbumResponseDto,
@@ -154,11 +155,17 @@
 		return directions[Math.floor(Math.random() * directions.length)];
 	}
 
+	const zoomRange = getZoomRange();
+	const panRange = getPanRange();
+	// The pan goes from half of its distance on one side to half on the other
+	const panFrom = `${(panRange.pan * 50).toFixed(2)}%`;
+	const panTo = `-${(panRange.pan * 50).toFixed(2)}%`;
+
 	function getScaleValues() {
 		if (imageZoom && imagePan) {
 			// When both zoom and pan are enabled make sure we have minimum zoom to cover pan offset
-			const minScale = 1.15;
-			const maxScale = 1.35;
+			const minScale = panRange.scaleWithZoom;
+			const maxScale = minScale + zoomRange.zoomWithPan;
 			return {
 				startScale: zoomIn ? minScale : maxScale,
 				endScale: zoomIn ? maxScale : minScale
@@ -166,12 +173,12 @@
 		} else if (imageZoom) {
 			// Original zoom behavior when only zoom is enabled
 			return {
-				startScale: zoomIn ? 1 : 1.3,
-				endScale: zoomIn ? 1.3 : 1
+				startScale: zoomIn ? 1 : 1 + zoomRange.zoom,
+				endScale: zoomIn ? 1 + zoomRange.zoom : 1
 			};
 		} else {
 			// No zoom but pan give pan slight scale to avoid edges
-			const panScale = imagePan ? 1.1 : 1;
+			const panScale = imagePan ? panRange.scale : 1;
 			return {
 				startScale: panScale,
 				endScale: panScale
@@ -208,16 +215,20 @@
 	<!-- Container with zoom-effect -->
 	<div
 		class="relative w-full h-full {enableZoom ? 'zoom' : ''} {enablePan ? 'pan' : ''}"
+		onanimationstart={(event) => {
+			if (event.target === event.currentTarget)
+				limitSlideFps(event.currentTarget, animationDuration);
+		}}
 		style="
 			--interval: {animationDuration + 2}s;
 			--originX: {hasPerson && !isVideo ? getFaceMetric(0, 'centerX') + '%' : 'center'};
 			--originY: {hasPerson && !isVideo ? getFaceMetric(0, 'centerY') + '%' : 'center'};
 			--start-scale: {scaleValues.startScale};
 			--end-scale: {scaleValues.endScale};
-			--pan-start-x: {panDirection === 'left' ? '5%' : panDirection === 'right' ? '-5%' : '0'};
-			--pan-end-x: {panDirection === 'left' ? '-5%' : panDirection === 'right' ? '5%' : '0'};
-			--pan-start-y: {panDirection === 'up' ? '5%' : panDirection === 'down' ? '-5%' : '0'};
-			--pan-end-y: {panDirection === 'up' ? '-5%' : panDirection === 'down' ? '5%' : '0'};"
+			--pan-start-x: {panDirection === 'left' ? panFrom : panDirection === 'right' ? panTo : '0'};
+			--pan-end-x: {panDirection === 'left' ? panTo : panDirection === 'right' ? panFrom : '0'};
+			--pan-start-y: {panDirection === 'up' ? panFrom : panDirection === 'down' ? panTo : '0'};
+			--pan-end-y: {panDirection === 'up' ? panTo : panDirection === 'down' ? panFrom : '0'};"
 	>
 		{#if debug}
 			{#each asset[2]?.map((x) => x.person?.name) ?? [] as _, i}
@@ -296,6 +307,12 @@
 <img class="absolute flex w-full h-full z-[-1]" src={thumbhashUrl} alt="data" />
 
 <style>
+	/* Without this, Chromium can redraw the whole picture on every step of the paused animation */
+	.zoom,
+	.pan {
+		will-change: transform;
+	}
+
 	.zoom {
 		animation: zoom var(--interval) ease-out forwards;
 		transform-origin: var(--originX, center) var(--originY, center);
