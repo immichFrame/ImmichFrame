@@ -1,12 +1,18 @@
 <script lang="ts">
 	import * as api from '$lib/index';
-	import { onMount } from 'svelte';
+	import { onDestroy, onMount } from 'svelte';
 	import { format } from 'date-fns';
 	import * as locale from 'date-fns/locale';
+	import { clockSizeStore } from '$lib/stores/clock-size.store';
 	import { configStore } from '$lib/stores/config.store';
 	import { clientIdentifierStore } from '$lib/stores/persist.store';
 
 	api.init();
+
+	let width = $state(0);
+	let height = $state(0);
+	$effect(() => clockSizeStore.set({ width, height }));
+	onDestroy(() => clockSizeStore.set({ width: 0, height: 0 }));
 
 	let weather = $state<api.IWeather | null>(null);
 
@@ -62,9 +68,11 @@
 	id="clock"
 	class="fixed bottom-0 left-0 z-10 text-center text-frame-primary
 	{$configStore.style == 'solid' ? 'bg-frame-secondary rounded-tr-2xl' : ''}
+	{$configStore.style == 'blur' ? 'backdrop-blur-lg rounded-tr-2xl' : ''}
 	{$configStore.style == 'transition' ? 'bg-linear-to-r from-frame-secondary from-0% pr-10' : ''}
-	{$configStore.style == 'blur' ? 'backdrop-blur-lg rounded-tr-2xl' : ''}	
 	drop-shadow-2xl p-3"
+	bind:offsetWidth={width}
+	bind:offsetHeight={height}
 >
 	<p id="clockdate" class="mt-2 text-sm sm:text-sm md:text-md lg:text-xl font-thin text-shadow-sm">
 		{formattedDate()}

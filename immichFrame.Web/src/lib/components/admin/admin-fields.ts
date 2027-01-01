@@ -47,10 +47,41 @@ export const generalSections: SectionDef[] = [
 				key: 'style',
 				label: 'Style',
 				type: 'select',
-				options: ['none', 'solid', 'transition', 'blur']
+				options: ['none', 'solid', 'transition', 'blur', 'blur-lite'],
+				help: 'blur blurs whatever is behind the panel on every frame, which is heavy on slow devices. blur-lite blurs a copy of the picture once and looks almost the same.'
 			},
 			{ key: 'imageZoom', label: 'Image zoom', type: 'checkbox' },
 			{ key: 'imagePan', label: 'Image pan', type: 'checkbox' },
+			{
+				key: 'zoomPercent',
+				label: 'Zoom amount (%)',
+				type: 'number',
+				min: 5,
+				max: 50,
+				help: 'A smaller zoom needs fewer frames, so less work for slow devices.'
+			},
+			{
+				key: 'panPercent',
+				label: 'Pan distance (%)',
+				type: 'number',
+				min: 2,
+				max: 20,
+				help: 'A shorter pan needs fewer frames, so less work for slow devices.'
+			},
+			{
+				key: 'animationMaxFps',
+				label: 'Zoom/pan frame rate limit',
+				type: 'number',
+				min: 0,
+				max: 30,
+				help: 'Lower values mean larger steps and less work for slow devices. 0: no limit, drawn on every screen refresh.'
+			},
+			{
+				key: 'zoomSteps',
+				label: 'Zoom/pan stepped by the browser',
+				type: 'checkbox',
+				help: 'Instead of a timer in the page. Which is cheaper depends on the device. Has no effect with a frame rate limit of 0.'
+			},
 			{ key: 'imageFill', label: 'Image fill', type: 'checkbox' },
 			{ key: 'playAudio', label: 'Play audio (videos)', type: 'checkbox' },
 			{ key: 'showProgressBar', label: 'Show progress bar', type: 'checkbox' },
