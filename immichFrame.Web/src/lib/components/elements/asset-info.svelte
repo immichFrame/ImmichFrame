@@ -17,6 +17,8 @@
 		showTagsDesc: boolean;
 		showAlbumName: boolean;
 		split: boolean;
+		width?: number;
+		height?: number;
 	}
 
 	let {
@@ -29,6 +31,8 @@
 		showTagsDesc,
 		showAlbumName,
 		split,
+		width = $bindable(0),
+		height = $bindable(0)
 	}: Props = $props();
 
 	function formatLocation(format: string, city?: string, state?: string, country?: string) {
@@ -91,8 +95,11 @@
 		id="imageinfo"
 		class="immichframe_image_metadata absolute bottom-0 right-0 z-100 will-change-transform text-frame-primary p-1 text-right
 		{$configStore.style == 'solid' ? 'bg-frame-secondary rounded-tl-2xl' : ''}
+		{$configStore.style == 'blur' ? 'backdrop-blur-lg rounded-tl-2xl' : ''}
 		{$configStore.style == 'transition' ? 'bg-linear-to-l from-frame-secondary from-0% pl-10' : ''}
-		{$configStore.style == 'blur' ? 'backdrop-blur-lg rounded-tl-2xl' : ''}	"
+		"
+		bind:offsetWidth={width}
+		bind:offsetHeight={height}
 	>
 		{#if showPhotoDate && formattedDate}
 			<p id="photodate" class="info-item">

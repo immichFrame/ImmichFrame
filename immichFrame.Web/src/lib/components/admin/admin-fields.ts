@@ -47,7 +47,8 @@ export const generalSections: SectionDef[] = [
 				key: 'style',
 				label: 'Style',
 				type: 'select',
-				options: ['none', 'solid', 'transition', 'blur']
+				options: ['none', 'solid', 'transition', 'blur', 'blur-lite'],
+				help: 'blur blurs whatever is behind the panel on every frame, which is heavy on slow devices. blur-lite blurs a copy of the picture once and looks almost the same.'
 			},
 			{ key: 'imageZoom', label: 'Image zoom', type: 'checkbox' },
 			{ key: 'imagePan', label: 'Image pan', type: 'checkbox' },

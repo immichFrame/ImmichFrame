@@ -136,7 +136,9 @@ General:
   # Lets you choose a secondary color for your UI. (Only used with `style=solid or transition`) Use hex with alpha value to edit opacity.
   SecondaryColor: "#000000" # string
   # Background-style of the clock and metadata.
-  Style: "none" # none | solid | transition | blur
+  # blur blurs whatever is behind the panel on every frame, which is heavy on slow devices.
+  # blur-lite uses a copy of the picture that is blurred once and looks almost the same.
+  Style: "none" # none | solid | transition | blur | blur-lite
   # Sets the base font size, uses standard CSS formats (https://developer.mozilla.org/en-US/docs/Web/CSS/font-size)
   BaseFontSize: "17px" # string
   # Displays the description of the current weather.

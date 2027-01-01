@@ -7,9 +7,11 @@
 		type AssetFaceResponseDto
 	} from '$lib/immichFrameApi';
 	import { isVideoAsset } from '$lib/constants/asset-type';
-	import { decodeBase64 } from '$lib/utils';
-	import { thumbHashToDataURL } from 'thumbhash';
+	import { getThumbhashUrl } from '$lib/thumbhash';
+	import { drawTinyPicture, drawTinyPictureEdge } from '$lib/tiny-picture';
 	import { transparentPictures } from '$lib/picture-alpha';
+	import { clockSizeStore } from '$lib/stores/clock-size.store';
+	import { configStore } from '$lib/stores/config.store';
 	import AssetInfo from '$lib/components/elements/asset-info.svelte';
 	import ImageOverlay from '$lib/components/elements/imageoverlay/image-overlay.svelte';
 
@@ -86,8 +88,10 @@
 	// Once the picture covers the whole slide, drawing the background under it is wasted work
 	let slideWidth = $state(0);
 	let slideHeight = $state(0);
-	let boxWidth = $state(0);
-	let boxHeight = $state(0);
+	// Not rounded to whole pixels: the blurred copies have to land on the same pixels as the picture
+	let boxRect = $state<DOMRectReadOnly>();
+	const boxWidth = $derived(boxRect?.width ?? 0);
+	const boxHeight = $derived(boxRect?.height ?? 0);
 	let pictureRatio = $state(0);
 	// The background shows through a transparent picture, so it has to stay whole
 	const pictureOpaque = $derived(!transparentPictures.has(asset[0]));
@@ -133,23 +137,93 @@
 		return strips;
 	});
 
+	// A blur of the whole slide would also soften the line between the picture and the background:
+	// each runs a little into the other. The blurred copy ends in a hard line there, so on the
+	// picture's side the background is laid over it, and on the background's side the copy,
+	// mirrored. Both fade out from half strength at the line.
+	const BLUR_SEAM_PX = 32;
+	const blurSeams = $derived.by(() => {
+		const { x, y, width, height } = backgroundGap;
+		const size = BLUR_SEAM_PX;
+		const seams: {
+			edge: 'left' | 'right' | 'top' | 'bottom';
+			inwards: string;
+			width: number;
+			height: number;
+			inner: { left: number; top: number };
+			outer: { left: number; top: number };
+			share: number;
+		}[] = [];
+		// A video has no blurred copy to lay over the line
+		if (isVideo) return seams;
+		if (x && width) {
+			const band = { width: size, height: slideHeight, share: size / width };
+			seams.push({
+				...band,
+				edge: 'left',
+				inwards: 'right',
+				inner: { left: x, top: 0 },
+				outer: { left: x - size, top: 0 }
+			});
+			seams.push({
+				...band,
+				edge: 'right',
+				inwards: 'left',
+				inner: { left: slideWidth - x - size, top: 0 },
+				outer: { left: slideWidth - x, top: 0 }
+			});
+		}
+		if (y && height) {
+			const band = { width: slideWidth, height: size, share: size / height };
+			seams.push({
+				...band,
+				edge: 'top',
+				inwards: 'bottom',
+				inner: { left: 0, top: y },
+				outer: { left: 0, top: y - size }
+			});
+			seams.push({
+				...band,
+				edge: 'bottom',
+				inwards: 'top',
+				inner: { left: 0, top: slideHeight - y - size },
+				outer: { left: 0, top: slideHeight - y }
+			});
+		}
+		return seams;
+	});
+	const seamFade = (to: string) =>
+		`linear-gradient(to ${to}, rgba(0, 0, 0, 0.5), rgba(0, 0, 0, 0.16) 50%, transparent)`;
+
 	let hasPerson = $derived((asset[1].people?.filter((x) => x.name).length ?? 0) > 0);
 	let zoomIn = $derived(zoomEffect());
 	let panDirection = $derived(panEffect());
 	const enableZoom = $derived(imageZoom && !isVideo);
 	const enablePan = $derived(imagePan && !isVideo);
 
-	const thumbhashUrl = $derived(getThumbhashUrl());
+	const thumbhashUrl = $derived(getThumbhashUrl(asset[1]));
 
-	function getThumbhashUrl() {
-		const hash = asset[1].thumbhash;
-		if (!hash) return '';
-		try {
-			return thumbHashToDataURL(decodeBase64(hash));
-		} catch {
-			return '';
-		}
-	}
+	// Style "blur-lite": blurred copies of the picture behind the clock and the metadata
+	const enableBlur = $derived($configStore.style == 'blur-lite');
+	let slotElement = $state<HTMLElement | null>(null);
+	let slotWidth = $state(0);
+	let slotHeight = $state(0);
+	let infoWidth = $state(0);
+	let infoHeight = $state(0);
+	const blurPanels = $derived.by(() => {
+		if (!slotElement || !slotWidth) return [];
+		// In split view the clock can reach into the second picture
+		const clockWidth = $clockSizeStore.width - slotElement.getBoundingClientRect().left;
+		return [
+			{
+				corner: clockWidth < slotWidth ? 'left-0 rounded-tr-2xl' : 'left-0',
+				side: 'left-0',
+				width: Math.min(clockWidth, slotWidth),
+				height: $clockSizeStore.height
+			},
+			{ corner: 'right-0 rounded-tl-2xl', side: 'right-0', width: infoWidth, height: infoHeight }
+		].filter(({ width, height }) => width > 0 && height > 0);
+	});
 
 	function GetFace(i: number) {
 		const faces = asset[2] as AssetFaceResponseDto[];
@@ -239,6 +313,25 @@
 
 	let scaleValues = $derived(getScaleValues());
 
+	const zoomClass = $derived(`${enableZoom ? 'zoom' : ''} ${enablePan ? 'pan' : ''}`);
+	const zoomStyle = $derived(`
+		--interval: ${animationDuration + 2}s;
+		--originX: ${hasPerson && !isVideo ? getFaceMetric(0, 'centerX') + '%' : 'center'};
+		--originY: ${hasPerson && !isVideo ? getFaceMetric(0, 'centerY') + '%' : 'center'};
+		--start-scale: ${scaleValues.startScale};
+		--end-scale: ${scaleValues.endScale};
+		--pan-start-x: ${panDirection === 'left' ? panFrom : panDirection === 'right' ? panTo : '0'};
+		--pan-end-x: ${panDirection === 'left' ? panTo : panDirection === 'right' ? panFrom : '0'};
+		--pan-start-y: ${panDirection === 'up' ? panFrom : panDirection === 'down' ? panTo : '0'};
+		--pan-end-y: ${panDirection === 'up' ? panTo : panDirection === 'down' ? panFrom : '0'};`);
+
+	// Videos have no picture to blur, only the thumbhash
+	const blurSource = $derived(isVideo ? thumbhashUrl : asset[0]);
+
+	const onanimationstart = (event: AnimationEvent & { currentTarget: HTMLElement }) => {
+		if (event.target === event.currentTarget) limitSlideFps(event.currentTarget, animationDuration);
+	};
+
 	export const pause = async () => {
 		if (!asset) return;
 		if (isVideo && videoElement) {
@@ -264,27 +357,10 @@
 
 <div
 	class="immichframe_image relative place-self-center overflow-hidden"
-	bind:clientWidth={boxWidth}
-	bind:clientHeight={boxHeight}
+	bind:contentRect={boxRect}
 >
 	<!-- Container with zoom-effect -->
-	<div
-		class="relative w-full h-full {enableZoom ? 'zoom' : ''} {enablePan ? 'pan' : ''}"
-		onanimationstart={(event) => {
-			if (event.target === event.currentTarget)
-				limitSlideFps(event.currentTarget, animationDuration);
-		}}
-		style="
-			--interval: {animationDuration + 2}s;
-			--originX: {hasPerson && !isVideo ? getFaceMetric(0, 'centerX') + '%' : 'center'};
-			--originY: {hasPerson && !isVideo ? getFaceMetric(0, 'centerY') + '%' : 'center'};
-			--start-scale: {scaleValues.startScale};
-			--end-scale: {scaleValues.endScale};
-			--pan-start-x: {panDirection === 'left' ? panFrom : panDirection === 'right' ? panTo : '0'};
-			--pan-end-x: {panDirection === 'left' ? panTo : panDirection === 'right' ? panFrom : '0'};
-			--pan-start-y: {panDirection === 'up' ? panFrom : panDirection === 'down' ? panTo : '0'};
-			--pan-end-y: {panDirection === 'up' ? panTo : panDirection === 'down' ? panFrom : '0'};"
-	>
+	<div class="relative w-full h-full {zoomClass}" {onanimationstart} style={zoomStyle}>
 		{#if debug}
 			{#each asset[2] ?? [] as face, i (face.id)}
 				<div
@@ -365,7 +441,93 @@
 	{showTagsDesc}
 	{showAlbumName}
 	{split}
+	bind:width={infoWidth}
+	bind:height={infoHeight}
 />
+<!-- The background, cut to a part of the slide: a CSS background would fade out at the cut -->
+{#snippet backgroundPart(
+	left: number,
+	top: number,
+	width: number,
+	height: number,
+	classes = '',
+	style = ''
+)}
+	<div
+		class="absolute overflow-hidden {classes}"
+		style="left: {left}px; top: {top}px; width: {width}px; height: {height}px; {style}"
+	>
+		<img
+			class="absolute max-w-none"
+			style="left: {-left}px; top: {-top}px; width: {slideWidth}px; height: {slideHeight}px"
+			src={thumbhashUrl}
+			alt=""
+		/>
+	</div>
+{/snippet}
+
+{#if enableBlur}
+	<div
+		class="absolute inset-0 pointer-events-none will-change-transform"
+		bind:this={slotElement}
+		bind:clientWidth={slotWidth}
+		bind:clientHeight={slotHeight}
+	>
+		{#each blurPanels as { corner, side, width, height } (side)}
+			<div
+				class="absolute bottom-0 overflow-hidden will-change-transform {corner} {blurSource
+					? 'bg-black/20'
+					: 'bg-black/40'}"
+				style="width: {width}px; height: {height}px"
+			>
+				<!-- The dark tint shows until the blurred copy is drawn over it -->
+				<!-- The same layers as the slide itself, so that they line up while zooming -->
+				<div
+					class="absolute bottom-0 grid {side}"
+					style="width: {slotWidth}px; height: {slotHeight}px"
+				>
+					{#if thumbhashUrl && !pictureOpaque}
+						<img class="absolute w-full h-full" src={thumbhashUrl} alt="" />
+					{/if}
+					<!-- The background only where it shows beside the picture. Over the picture it would
+					     flash up until the blurred copy is ready. -->
+					{#each backgroundStrips as { left, top, width, height }, i (i)}
+						{@render backgroundPart(left, top, width, height)}
+					{/each}
+					<div
+						class="relative place-self-center overflow-hidden"
+						style="width: {boxWidth}px; height: {boxHeight}px"
+					>
+						<canvas
+							class="w-full h-full {imageFill ? 'object-cover' : ''} {zoomClass}"
+							style={zoomStyle}
+							{onanimationstart}
+							use:drawTinyPicture={blurSource}
+						></canvas>
+					</div>
+					{#each blurSeams as seam (seam.edge)}
+						{@render backgroundPart(
+							seam.inner.left,
+							seam.inner.top,
+							seam.width,
+							seam.height,
+							'blur-seam',
+							`--fade: ${seamFade(seam.inwards)}`
+						)}
+						<canvas
+							class="blur-seam absolute"
+							style="left: {seam.outer.left}px; top: {seam.outer
+								.top}px; width: {seam.width}px; height: {seam.height}px; --fade: {seamFade(
+								seam.edge
+							)}"
+							use:drawTinyPictureEdge={{ src: blurSource, edge: seam.edge, share: seam.share }}
+						></canvas>
+					{/each}
+				</div>
+			</div>
+		{/each}
+	</div>
+{/if}
 {#if thumbhashUrl}
 	<img
 		class="absolute flex w-full h-full z-[-1]"
@@ -376,18 +538,7 @@
 		bind:clientHeight={slideHeight}
 	/>
 	{#each backgroundStrips as { left, top, width, height }, i (i)}
-		<!-- The whole picture, cut to the strip: a CSS background would fade out at the cut -->
-		<div
-			class="background-strip absolute overflow-hidden z-[-1]"
-			style="left: {left}px; top: {top}px; width: {width}px; height: {height}px"
-		>
-			<img
-				class="absolute max-w-none"
-				style="left: {-left}px; top: {-top}px; width: {slideWidth}px; height: {slideHeight}px"
-				src={thumbhashUrl}
-				alt=""
-			/>
-		</div>
+		{@render backgroundPart(left, top, width, height, 'background-strip z-[-1]')}
 	{/each}
 {/if}
 
@@ -396,6 +547,11 @@
 	.zoom,
 	.pan {
 		will-change: transform;
+	}
+
+	.blur-seam {
+		-webkit-mask-image: var(--fade);
+		mask-image: var(--fade);
 	}
 
 	.zoom {
