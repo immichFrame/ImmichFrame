@@ -69,7 +69,7 @@
 	let videoElement = $state<HTMLVideoElement | null>(null);
 
 	$effect(() => {
-		asset[0];
+		void asset[0];
 		return () => {
 			if (videoElement) {
 				videoElement.pause();
@@ -220,7 +220,7 @@
 			--pan-end-y: {panDirection === 'up' ? '-5%' : panDirection === 'down' ? '5%' : '0'};"
 	>
 		{#if debug}
-			{#each asset[2]?.map((x) => x.person?.name) ?? [] as _, i}
+			{#each asset[2] ?? [] as face, i (face.id)}
 				<div
 					class="face z-900 bg-red-600 absolute"
 					style="top: {getFaceMetric(i, 'y1')}%;
