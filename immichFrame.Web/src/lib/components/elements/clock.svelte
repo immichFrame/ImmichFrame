@@ -31,15 +31,28 @@
     });
 
 	onMount(() => {
-		const interval = setInterval(() => {
+		let clockTimer: number;
+		// "s", "S", "t", "T" and the localized "pp" show seconds; quoted text doesn't count
+		const showsSeconds = [
+			$configStore.clockFormat ?? 'HH:mm:ss',
+			$configStore.clockDateFormat ?? ''
+		]
+			.map((pattern) => pattern.replace(/'[^']*'/g, ''))
+			.some((pattern) => /[sStT]|pp/.test(pattern));
+		const unit = showsSeconds ? 1000 : 60_000;
+		const updateClock = () => {
 			now = new Date();
-		}, 1000);
+			// Wake up when the shown time changes, but at least every 10 seconds in case the
+			// system clock gets corrected.
+			clockTimer = window.setTimeout(updateClock, Math.min(unit - (now.getTime() % unit), 10_000));
+		};
+		updateClock();
 
 		getWeather();
 		const weatherInterval = setInterval(() => getWeather(), 10 * 60 * 1000);
 
 		return () => {
-			clearInterval(interval);
+			clearTimeout(clockTimer);
 			clearInterval(weatherInterval);
 		};
 	});
@@ -71,7 +84,7 @@
 	</p>
 	<p
 		id="clocktime"
-		class="mt-2 text-4xl sm:text-4xl md:text-6xl lg:text-8xl font-bold text-shadow-lg"
+		class="mt-2 text-4xl sm:text-4xl md:text-6xl lg:text-8xl font-bold text-shadow-lg tabular-nums"
 	>
 		{timePortion()}
 	</p>
