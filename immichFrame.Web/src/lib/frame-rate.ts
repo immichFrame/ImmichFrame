@@ -135,6 +135,24 @@ const stepInBrowser = (animation: Animation, fps: number) => {
 	return true;
 };
 
+let steppedByBrowser = 0;
+
+/**
+ * Makes the animations under `element` move in steps at the given rate, and the slides with them:
+ * until the returned function is called, the browser steps the slides too, as with ZoomSteps. It
+ * then moves everything in one pass, while steps set from the page arrive late when the device is
+ * busy. For many small animations that run at once (the confetti): moved on every refresh, they
+ * keep a slow device busy however few they are.
+ */
+export const stepAnimations = (element: Element, fps: number) => {
+	const animations = element.getAnimations?.({ subtree: true }) ?? [];
+	if (!animations.filter((animation) => stepInBrowser(animation, fps)).length) return;
+	steppedByBrowser++;
+	return () => {
+		steppedByBrowser--;
+	};
+};
+
 /**
  * Plays the zoom/pan of a slide at the lower frame rate, keeping its duration and easing. Where even
  * MAX_FPS would move the picture by more than two pixels per frame (very short intervals, or short
@@ -145,7 +163,8 @@ export const limitSlideFps = (element: Element, seconds: number) => {
 	const fps = getSlowAnimationFps(seconds);
 	// Browsers without getAnimations() keep playing the CSS animation as is.
 	for (const animation of element.getAnimations?.() ?? []) {
-		if (get(configStore).zoomSteps && stepInBrowser(animation, fps)) continue;
+		const inBrowser = get(configStore).zoomSteps || steppedByBrowser > 0;
+		if (inBrowser && stepInBrowser(animation, fps)) continue;
 		const end = Number(animation.effect?.getComputedTiming().endTime ?? 0);
 		const startedAt = performance.now() - Number(animation.currentTime ?? 0);
 		animation.pause();

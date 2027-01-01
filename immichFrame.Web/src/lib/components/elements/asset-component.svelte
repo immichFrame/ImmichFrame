@@ -9,6 +9,7 @@
 	import { configStore } from '$lib/stores/config.store';
 	import { Confetti } from 'svelte-confetti';
 	import { slideshowStore } from '$lib/stores/slideshow.store';
+	import { getSlowAnimationFps, isUnlimited, stepAnimations } from '$lib/frame-rate';
 
 	api.init();
 
@@ -66,6 +67,13 @@
 	let primaryAssetComponent = $state<AssetComponent | undefined>(undefined);
 	let secondaryAssetComponent = $state<AssetComponent | undefined>(undefined);
 
+	let confetti = $state<HTMLElement | undefined>(undefined);
+
+	// The confetti moves in the frames in which the picture does
+	$effect(() => {
+		if (confetti && !isUnlimited()) return stepAnimations(confetti, getSlowAnimationFps(interval));
+	});
+
 	export const pause = async () => {
 		await primaryAssetComponent?.pause?.();
 		await secondaryAssetComponent?.pause?.();
@@ -79,6 +87,7 @@
 
 {#if hasBday}
 	<div
+		bind:this={confetti}
 		class="z-1000 top-[-50px] fixed l-0 h-dvh-safe w-screen flex justify-center overflow-hidden pointer-events-none"
 	>
 		<Confetti
