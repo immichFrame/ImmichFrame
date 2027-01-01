@@ -103,11 +103,8 @@
 			in:fade={{ duration: transitionDuration / 2, delay: transitionDelay }}
 		>
 			{#if split}
-				<div class="grid grid-cols-2">
-					<div
-						id="image_portrait_1"
-						class="relative grid border-r-2 border-frame-primary h-dvh-safe"
-					>
+				<div class="relative grid grid-cols-2">
+					<div id="image_portrait_1" class="relative grid border-r-2 border-transparent h-dvh-safe">
 						<Asset
 							asset={assets[0]}
 							{interval}
@@ -129,10 +126,7 @@
 							bind:showInfo
 						/>
 					</div>
-					<div
-						id="image_portrait_2"
-						class="relative grid border-l-2 border-frame-primary h-dvh-safe"
-					>
+					<div id="image_portrait_2" class="relative grid border-l-2 border-transparent h-dvh-safe">
 						<Asset
 							asset={assets[1]}
 							{interval}
@@ -154,6 +148,11 @@
 							bind:showInfo
 						/>
 					</div>
+					<!-- The line between the pictures. As a border of the two halves it made the browser
+					     draw a layer as large as the screen on every step of the zoom. -->
+					<div
+						class="absolute inset-y-0 left-[calc(50%-2px)] w-1 bg-frame-primary pointer-events-none will-change-transform"
+					></div>
 				</div>
 			{:else}
 				<div id="image_default" class="relative grid h-dvh-safe w-screen">

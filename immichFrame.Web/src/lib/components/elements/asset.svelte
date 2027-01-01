@@ -9,6 +9,7 @@
 	import { isVideoAsset } from '$lib/constants/asset-type';
 	import { decodeBase64 } from '$lib/utils';
 	import { thumbHashToDataURL } from 'thumbhash';
+	import { transparentPictures } from '$lib/picture-alpha';
 	import AssetInfo from '$lib/components/elements/asset-info.svelte';
 	import ImageOverlay from '$lib/components/elements/imageoverlay/image-overlay.svelte';
 
@@ -80,6 +81,56 @@
 				videoElement.load();
 			}
 		};
+	});
+
+	// Once the picture covers the whole slide, drawing the background under it is wasted work
+	let slideWidth = $state(0);
+	let slideHeight = $state(0);
+	let boxWidth = $state(0);
+	let boxHeight = $state(0);
+	let pictureRatio = $state(0);
+	// The background shows through a transparent picture, so it has to stay whole
+	const pictureOpaque = $derived(!transparentPictures.has(asset[0]));
+	// The size at which the picture is drawn, once it is known
+	const pictureSize = $derived.by(() => {
+		if (!pictureRatio || !boxWidth || !boxHeight) return { width: 0, height: 0 };
+		if (imageFill) return { width: boxWidth, height: boxHeight };
+		// Without imageFill the picture can be smaller than its box
+		return {
+			width: Math.min(boxWidth, boxHeight * pictureRatio),
+			height: Math.min(boxHeight, boxWidth / pictureRatio)
+		};
+	});
+	// What the picture leaves free of the slide on each side
+	const backgroundGap = $derived.by(() => {
+		const known = pictureOpaque && pictureSize.width > 0 && slideWidth > 0 && slideHeight > 0;
+		const free = (slide: number, picture: number) =>
+			known && slide - picture >= 1 ? (slide - picture) / 2 : 0;
+		return {
+			known,
+			x: free(slideWidth, pictureSize.width),
+			y: free(slideHeight, pictureSize.height),
+			...pictureSize
+		};
+	});
+	const pictureCoversSlide = $derived(backgroundGap.known && !backgroundGap.x && !backgroundGap.y);
+
+	// Beside a smaller picture the background shows only in strips. As one element it would be drawn
+	// across the whole slide on every step of the zoom, so each strip gets a layer of its own.
+	const backgroundStrips = $derived.by(() => {
+		// One pixel under the picture, so that rounding leaves no gap
+		const x = Math.min(slideWidth, Math.ceil(backgroundGap.x) + 1);
+		const y = Math.min(slideHeight, Math.ceil(backgroundGap.y) + 1);
+		const strips = [];
+		if (backgroundGap.x) {
+			strips.push({ left: 0, top: 0, width: x, height: slideHeight });
+			strips.push({ left: slideWidth - x, top: 0, width: x, height: slideHeight });
+		}
+		if (backgroundGap.y) {
+			strips.push({ left: 0, top: 0, width: slideWidth, height: y });
+			strips.push({ left: 0, top: slideHeight - y, width: slideWidth, height: y });
+		}
+		return strips;
 	});
 
 	let hasPerson = $derived((asset[1].people?.filter((x) => x.name).length ?? 0) > 0);
@@ -211,7 +262,11 @@
 	<ImageOverlay asset={asset[1]} albums={asset[3]} />
 {/if}
 
-<div class="immichframe_image relative place-self-center overflow-hidden">
+<div
+	class="immichframe_image relative place-self-center overflow-hidden"
+	bind:clientWidth={boxWidth}
+	bind:clientHeight={boxHeight}
+>
 	<!-- Container with zoom-effect -->
 	<div
 		class="relative w-full h-full {enableZoom ? 'zoom' : ''} {enablePan ? 'pan' : ''}"
@@ -275,6 +330,9 @@
 					console.error('Video failed to load:', asset[0]);
 					onAssetError();
 				}}
+				onloadeddata={({ currentTarget: { videoWidth, videoHeight } }) => {
+					pictureRatio = videoWidth / videoHeight;
+				}}
 				onwaiting={onVideoWaiting}
 				onplaying={onVideoPlaying}
 			></video>
@@ -285,6 +343,10 @@
 					: 'max-h-screen h-dvh-safe max-w-full object-contain'} w-full h-full"
 				src={asset[0]}
 				alt="data"
+				onload={(e) => {
+					const picture = e.currentTarget as HTMLImageElement;
+					pictureRatio = picture.naturalWidth / picture.naturalHeight;
+				}}
 				onerror={() => {
 					console.error('Image failed to load:', asset[0]);
 					onAssetError();
@@ -304,7 +366,30 @@
 	{showAlbumName}
 	{split}
 />
-<img class="absolute flex w-full h-full z-[-1]" src={thumbhashUrl} alt="data" />
+{#if thumbhashUrl}
+	<img
+		class="absolute flex w-full h-full z-[-1]"
+		class:invisible={pictureCoversSlide || backgroundStrips.length > 0}
+		src={thumbhashUrl}
+		alt="data"
+		bind:clientWidth={slideWidth}
+		bind:clientHeight={slideHeight}
+	/>
+	{#each backgroundStrips as { left, top, width, height }, i (i)}
+		<!-- The whole picture, cut to the strip: a CSS background would fade out at the cut -->
+		<div
+			class="background-strip absolute overflow-hidden z-[-1]"
+			style="left: {left}px; top: {top}px; width: {width}px; height: {height}px"
+		>
+			<img
+				class="absolute max-w-none"
+				style="left: {-left}px; top: {-top}px; width: {slideWidth}px; height: {slideHeight}px"
+				src={thumbhashUrl}
+				alt=""
+			/>
+		</div>
+	{/each}
+{/if}
 
 <style>
 	/* Without this, Chromium can redraw the whole picture on every step of the paused animation */
@@ -356,5 +441,10 @@
 			transform: translateX(var(--pan-end-x, 0)) translateY(var(--pan-end-y, 0))
 				scale(var(--end-scale, 1.3));
 		}
+	}
+
+	/* A layer of its own: otherwise it is drawn as part of the whole slide, see backgroundStrips */
+	.background-strip {
+		will-change: transform;
 	}
 </style>

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import * as api from '$lib/index';
+	import { mayBeTransparent, transparentPictures } from '$lib/picture-alpha';
 	import ProgressBar from '$lib/components/elements/progress-bar.svelte';
 	import { slideshowStore } from '$lib/stores/slideshow.store';
 	import { clientIdentifierStore, authSecretStore } from '$lib/stores/persist.store';
@@ -373,6 +374,7 @@
 				throw new Error(`Failed to load asset ${assetResponse.id}: status ${req.status}`);
 			}
 			assetUrl = getObjectUrl(req.data);
+			if (await mayBeTransparent(req.data)) transparentPictures.add(assetUrl);
 		}
 
 		let album: api.AlbumResponseDto[] | null = null;
@@ -414,6 +416,7 @@
 	function revokeObjectUrl(url: string) {
 		// Only revoke blob URLs, not streaming URLs
 		if (!url.startsWith('blob:')) return;
+		transparentPictures.delete(url);
 		try {
 			URL.revokeObjectURL(url);
 		} catch {
