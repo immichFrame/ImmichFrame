@@ -100,6 +100,11 @@
 			height: Math.min(boxHeight, boxWidth / pictureRatio)
 		};
 	});
+	let hasPerson = $derived((asset[1].people?.filter((x) => x.name).length ?? 0) > 0);
+	let panDirection = $derived(panEffect());
+	const enableZoom = $derived(imageZoom && !isVideo);
+	const enablePan = $derived(imagePan && !isVideo);
+
 	// What the picture leaves free of the slide on each side
 	const backgroundGap = $derived.by(() => {
 		const known = pictureOpaque && pictureSize.width > 0 && slideWidth > 0 && slideHeight > 0;
@@ -114,29 +119,39 @@
 	});
 	const pictureCoversSlide = $derived(backgroundGap.known && !backgroundGap.x && !backgroundGap.y);
 
+	// A pan moves the picture by 5% of its box. That brings an edge of it into view when the
+	// picture is smaller than its box, or when the zoom is centred on a face and not on the middle.
+	const panReach = $derived.by(() => {
+		const along = (box: number, picture: number) =>
+			backgroundGap.known && enablePan && (box - picture >= 1 || (enableZoom && hasPerson))
+				? Math.ceil(box * 0.05)
+				: 0;
+		const sideways = panDirection === 'left' || panDirection === 'right';
+		return {
+			x: sideways ? along(boxWidth, pictureSize.width) : 0,
+			y: sideways ? 0 : along(boxHeight, pictureSize.height)
+		};
+	});
+
 	// Beside a smaller picture the background shows only in strips. As one element it would be drawn
 	// across the whole slide on every step of the zoom, so each strip gets a layer of its own.
 	const backgroundStrips = $derived.by(() => {
 		// One pixel under the picture, so that rounding leaves no gap
-		const x = Math.min(slideWidth, Math.ceil(backgroundGap.x) + 1);
-		const y = Math.min(slideHeight, Math.ceil(backgroundGap.y) + 1);
+		const x = Math.min(slideWidth, Math.ceil(backgroundGap.x) + panReach.x + 1);
+		const y = Math.min(slideHeight, Math.ceil(backgroundGap.y) + panReach.y + 1);
 		const strips = [];
-		if (backgroundGap.x) {
+		if (backgroundGap.x || panReach.x) {
 			strips.push({ left: 0, top: 0, width: x, height: slideHeight });
 			strips.push({ left: slideWidth - x, top: 0, width: x, height: slideHeight });
 		}
-		if (backgroundGap.y) {
+		if (backgroundGap.y || panReach.y) {
 			strips.push({ left: 0, top: 0, width: slideWidth, height: y });
 			strips.push({ left: 0, top: slideHeight - y, width: slideWidth, height: y });
 		}
 		return strips;
 	});
 
-	let hasPerson = $derived((asset[1].people?.filter((x) => x.name).length ?? 0) > 0);
 	let zoomIn = $derived(zoomEffect());
-	let panDirection = $derived(panEffect());
-	const enableZoom = $derived(imageZoom && !isVideo);
-	const enablePan = $derived(imagePan && !isVideo);
 
 	const thumbhashUrl = $derived(getThumbhashUrl());
 
